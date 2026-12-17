@@ -29,8 +29,11 @@ export class PlayerController {
   get eye() { return this.seat ? 0.8 : (this.crouch ? 1.0 : 1.62); }
   get seated() { return !!this.seat; }
 
-  sit(seat) { this.seat = seat; this.crouch = false; this.vel.set(0, 0, 0); this.pos.copy(seat.pos); this.yaw = seat.yaw; this.onGround = true; this.speed = 0; }
+  sit(seat) { this.leaving = 0; this.seat = seat; this.crouch = false; this.vel.set(0, 0, 0); this.pos.copy(seat.pos); this.yaw = seat.yaw; this.onGround = true; this.speed = 0; }
+  /** Se lever avec l'animation (si le personnage en a une), puis faire un pas devant le siège. */
+  rise() { if (!this.seat || this.leaving > 0) return; if (this.character.standUp) this.leaving = this.character.standUp(); else this.stand(); }
   stand() {
+    this.leaving = 0;
     if (!this.seat) return;
     const y = this.seat.yaw; this.pos.x -= Math.sin(y) * 0.75; this.pos.z -= Math.cos(y) * 0.75;   // un pas devant le siège
     this.seat = null; this.collide();
@@ -42,8 +45,9 @@ export class PlayerController {
     this.landed = false;
     if (this.seat) {                 // assis : on se relève en bougeant ou en sautant
       const up = input.consumeJump() || Math.hypot(input.move.x, input.move.y) > 0.6; input.consumeCrouch();
-      if (up) this.stand();
-      else { this.character.root.position.copy(this.pos); this.character.root.rotation.y = this.yaw; this.character.update(dt, this); return; }
+      if (this.leaving > 0) { this.leaving -= dt; if (this.leaving <= 0) this.stand(); }
+      else if (up) this.rise();
+      if (this.seat) { this.character.root.position.copy(this.pos); this.character.root.rotation.y = this.yaw; this.character.update(dt, this); return; }
     }
     // direction voulue dans le repère de la caméra (avant = -Z à yaw 0)
     const sx = Math.sin(camYaw), cx = Math.cos(camYaw);

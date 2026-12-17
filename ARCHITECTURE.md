@@ -114,3 +114,13 @@ Sauvegarde : schéma 1 inchangé ; champs ajoutés facultatifs (`clock`, `vehicl
 (si l'ancienne position tombe dans un nouveau mur, retour au point de départ).
 
 Le combat (docs/COMBAT-SPEC.md) arrivera dans `src/combat/` et s'appuiera sur `interactables`, `colliders` et le bouton d'action existants.
+
+## Ajouts de la version 0.3.0
+
+| Élément | Rôle |
+|---|---|
+| `src/character/Human.js` | Personnages humains (corps, coiffure, animations) ; même interface que `Character.js`, qui reste le modèle de secours. `makeCharacter()` choisit. Tenue = zones déduites du squelette, colorées par le « look ». |
+| `assets/human/` | Corps homme/femme (version détaillée pour le joueur, allégée pour les passants), coiffures, 22 animations. Licence CC0 (Quaternius), textes de licence joints. |
+| `vendor/addons/` | Modules officiels three.js r170 : chargeur glTF, post-traitement (halo lumineux). |
+| `Textures.js` | Chaussée mouillée (flaques issues d'un relief), `relief()` : normales et brillance des façades. |
+| `SaveManager.js` | `exportCode` / `importCode` : transfert de sauvegarde par code texte. |

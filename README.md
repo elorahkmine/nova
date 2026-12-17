@@ -2,7 +2,7 @@
 
 RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Projet indépendant.
 
-- Version : 0.2.0 (quartier détaillé, cycle jour/nuit, bar meublé accessible, passants, sièges, première voiture, son)
+- Version : 0.3.0 (personnages humains animés, halo lumineux, chaussée mouillée, façades en relief, transfert de sauvegarde)
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)
 

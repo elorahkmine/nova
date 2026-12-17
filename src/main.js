@@ -8,6 +8,7 @@ import { World } from './world/World.js';
 import { Sky } from './world/Sky.js';
 import { Weather } from './world/Weather.js';
 import { Character } from './character/Character.js';
+import { HumanAssets, makeCharacter } from './character/Human.js';
 import { PlayerController } from './player/PlayerController.js';
 import { CameraRig } from './camera/CameraRig.js';
 import { InputManager } from './input/InputManager.js';
@@ -37,7 +38,9 @@ async function boot() {
   ui.progress(0.82, 'Ciel');
   const sky = new Sky(gfx, world, profile);
   const weather = new Weather(gfx.scene, profile);
-  const character = new Character(gfx.scene, undefined, { shadows: profile.shadows });
+  ui.progress(0.8, 'Personnages');
+  await HumanAssets.load(profile).catch((e) => console.warn('[Human] ressources indisponibles, modèle simple utilisé', e));
+  const character = makeCharacter(gfx.scene, undefined, { shadows: profile.shadows });
   const player = new PlayerController(world, character);
   const rig = new CameraRig(gfx.camera, settings);
   const input = new InputManager();
@@ -136,7 +139,7 @@ async function boot() {
       const it = player.seated ? null : interactions.update(player.pos, rig.forward);
       ui.action(player.seated ? 'Se lever' : it ? it.label : null);
       if (act) {
-        if (player.seated) player.stand();
+        if (player.seated) player.rise();
         else if (it?.type === 'seat') { player.sit(it); audio.click(); }
         else if (it?.type === 'vehicle') enterVehicle(it.vehicle);
       }
