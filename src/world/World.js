@@ -1,237 +1,439 @@
 import * as THREE from 'three';
+import { Batch, uvBox, atlasPlane } from './Batch.js';
+import * as T from './Textures.js';
+import { buildBar } from './Interior.js';
 
-// Premier quartier : grille de pâtés de maisons, rues, place centrale, enseignes néon.
-// Toutes les surfaces solides sont déclarées comme colliders (Box3) : utilisées par le joueur
-// et la caméra. Le monde est généré de façon déterministe (graine fixe) pour rester identique
-// d'une session à l'autre (positions sauvegardées cohérentes).
+// Quartier « Néon-Lotus » : 3 × 3 pâtés reliés par des rues, place centrale, ceinture de tours.
+// Génération déterministe (graine fixe) : le monde est identique d'une session à l'autre, donc
+// les positions sauvegardées restent valides. Toute surface solide est un collider (Box3).
 
-export const BLOCK = 30;      // taille d'un pâté
-export const STREET = 12;     // largeur des rues
-export const PITCH = BLOCK + STREET;
-export const RANGE = 3;       // pâtés de -RANGE à +RANGE
-export const LIMIT = (RANGE + 0.5) * PITCH - 2;
+export const BLOCK = 34, STREET = 14, PITCH = BLOCK + STREET, RANGE = 1;
+export const ZONE = 14;                 // demi-largeur de la zone bâtie d'un pâté (trottoir de 3 m autour)
+export const LIMIT = 79;                // demi-largeur de la zone jouable
+const GROUND = 0.15;                    // hauteur des trottoirs
+const PODIUM = 4.5, FLOOR2 = 6.4;       // rez-de-chaussée commercial ; 2 étages = 1 tuile de façade
 
-function rng(seed) {
-  let s = seed >>> 0;
-  return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+export const NEON = [0xff2bd6, 0x3af0ff, 0xffb020, 0x7cff4f, 0x9a5bff, 0xff4060];
+const SIGNS = ['KAIJU NOODLES', 'NEON LOTUS', 'SYNTH//BAR', 'HOTEL ORBITAL', 'DATA BAZAAR', 'ZERO KELVIN', 'PULSE CLUB', 'MEDI+CORP',
+  'RAMEN 24H', 'CHROME ATELIER', 'VOID ARCADE', 'NOVA TRANSIT', 'ラーメン', 'GHOST MARKET', 'KARAOKE 9', 'CYBER CLINIC']
+  .map((text, i) => ({ text, color: NEON[i % NEON.length] }));
+const BLADES = ['バー', 'ホテル', 'RAMEN', 'CLUB', '電気', 'NOVA', 'カフェ', 'TECH'].map((text, i) => ({ text, color: NEON[(i + 2) % NEON.length] }));
+const TINTS = { tower: [0xffffff, 0xbfd8ff, 0xd8c8ff, 0xa8e8e8], resid: [0xffffff, 0xe8d8c8, 0xc8d0e0, 0xe0c8d0, 0xd0e0d0], shop: [0xffffff, 0xd8d8f0, 0xf0d8d8], tech: [0xffffff, 0xc8d8e8, 0xe0d0c0] };
+
+const _o = new THREE.Object3D();
+/** Matrice de transformation (position, rotation Y, puis rotation X optionnelle). */
+function M(x, y, z, ry = 0, rx = 0, s = 1) {
+  _o.position.set(x, y, z); _o.rotation.set(rx, ry, 0, 'YXZ'); _o.scale.setScalar(s); _o.updateMatrix();
+  return _o.matrix.clone();
 }
-
-const NEON = [0xff2bd6, 0x3af0ff, 0xffb020, 0x7cff4f, 0x9a5bff, 0xff4060];
-const SIGNS = ['KAIJU NOODLES', 'NEON LOTUS', 'SYNTH//BAR', 'HOTEL ORBITAL', 'DATA BAZAAR', 'ZERO KELVIN',
-  'PULSE CLUB', 'MEDI+CORP', 'RAMEN 24H', 'CHROME DOLLS', 'VOID ARCADE', 'NOVA TRANSIT'];
-
-function windowTexture(r, lit, tint) {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#0d0c16'; g.fillRect(0, 0, 64, 128);
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) {
-    const on = r() < lit;
-    const warm = r() < 0.6;
-    g.fillStyle = on ? (warm ? '#ffd9a0' : tint) : '#1a1a2a';
-    g.globalAlpha = on ? 0.55 + r() * 0.45 : 1;
-    g.fillRect(4 + x * 15, 5 + y * 15.5, 10, 10);
-  }
-  g.globalAlpha = 1;
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 4;
-  return t;
-}
-
-function signTexture(text, color) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 96;
-  const g = c.getContext('2d');
-  const hex = '#' + color.toString(16).padStart(6, '0');
-  g.fillStyle = 'rgba(5,3,12,0.85)'; g.fillRect(0, 0, 512, 96);
-  g.strokeStyle = hex; g.lineWidth = 5; g.strokeRect(4, 4, 504, 88);
-  g.font = 'bold 54px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.shadowColor = hex; g.shadowBlur = 18; g.fillStyle = '#fff'; g.fillText(text, 256, 50, 480);
-  g.shadowBlur = 0; g.fillStyle = hex; g.globalAlpha = 0.35; g.fillText(text, 256, 50, 480);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function asphaltTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#1c1b24'; g.fillRect(0, 0, 256, 256);
-  const r = rng(7);
-  for (let i = 0; i < 2500; i++) { const v = 20 + r() * 30; g.fillStyle = `rgb(${v},${v},${v + 6})`; g.fillRect(r() * 256, r() * 256, 2, 2); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(60, 60); t.anisotropy = 8;
-  return t;
-}
+const pick = (r, a) => a[Math.floor(r() * a.length)];
 
 export class World {
   constructor(scene, profile) {
-    this.scene = scene;
-    this.profile = profile;
-    this.colliders = [];   // { box: Box3 }
-    this.animated = [];    // fonctions appelées chaque frame
-    this.lampCount = 0;
-    this.spawn = new THREE.Vector3(0, 0.15, 8);
+    this.scene = scene; this.profile = profile;
+    this.colliders = [];        // { box: Box3, off?: bool }
+    this.animated = [];         // f(t, dt, positionJoueur)
+    this.interactables = [];    // objets utilisables (sièges, véhicules…), lus par InteractionManager
+    this.nightMats = [];        // matériaux dont l'émission suit le cycle jour/nuit
+    this.lampLights = [];
+    this.sidewalkLoops = [];    // circuits piétons (PNJ)
+    this.batch = new Batch();
+    this.spawn = new THREE.Vector3(0, GROUND, 8);
+    this.night = 1;
   }
 
-  addBox(w, h, d, x, y, z, mat, { solid = true, shadow = true } = {}) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.position.set(x, y + h / 2, z);
-    if (this.profile.shadows && shadow) { m.castShadow = true; m.receiveShadow = true; }
-    else if (this.profile.shadows) m.receiveShadow = true;
-    this.scene.add(m);
-    if (solid) this.colliders.push({ box: new THREE.Box3().setFromObject(m) });
-    return m;
+  // ---------- aides de construction ----------
+  solid(x0, y0, z0, x1, y1, z1) {
+    const c = { box: new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)) };
+    this.colliders.push(c); return c;
+  }
+  /** Boîte posée sur y (base), ajoutée au lot du matériau `key`. */
+  box(key, w, h, d, x, y, z, { tile, color, solid = false, ry = 0 } = {}) {
+    const g = tile ? uvBox(w, h, d, tile[0], tile[1]) : new THREE.BoxGeometry(w, h, d);
+    this.batch.add(key, g, M(x, y + h / 2, z, ry), color);
+    if (solid) {
+      const hw = ry ? d / 2 : w / 2, hd = ry ? w / 2 : d / 2;   // ry = 0 ou ±90° uniquement pour les solides
+      this.solid(x - hw, y, z - hd, x + hw, y + h, z + hd);
+    }
+  }
+  cyl(key, r, h, x, y, z, color, seg = 8) { this.batch.add(key, new THREE.CylinderGeometry(r, r, h, seg), M(x, y + h / 2, z), color); }
+  lit(p) {                      // matériau éclairé : version économique en profil Performance
+    if (!this.profile.cheap) return new THREE.MeshStandardMaterial({ vertexColors: true, ...p });
+    const { roughness, metalness, ...q } = p; void roughness; void metalness;
+    return new THREE.MeshLambertMaterial({ vertexColors: true, ...q });
+  }
+  nightMat(m, day, night) { this.nightMats.push({ m, day, night }); m.emissiveIntensity = night; return m; }
+
+  materials() {
+    const sh = this.profile.shadows, mats = this.mats = {};
+    const def = (key, material, cast = sh, receive = sh) => { mats[key] = { material, cast, receive }; return material; };
+    let seed = 40;
+    for (const [style, n] of [['tower', 2], ['resid', 2], ['shop', 1], ['tech', 1]]) for (let i = 0; i < n; i++) {
+      const f = T.facade(style, seed++);
+      const glass = style === 'tower';
+      def(`f_${style}${i}`, this.nightMat(this.lit({ map: f.map, emissiveMap: f.emissive, emissive: 0xffffff,
+        roughness: glass ? 0.22 : 0.7, metalness: glass ? 0.55 : 0.1 }), 0.1, 1.15));
+    }
+    ['#ffb060', '#40e0ff', '#ff50c8'].forEach((glow, i) => {
+      const t = T.storefront(70 + i, glow);
+      def('store' + i, this.nightMat(this.lit({ map: t, emissiveMap: t, emissive: 0xffffff, roughness: 0.4, metalness: 0.2 }), 0.45, 1.0));
+    });
+    def('concrete', this.lit({ map: T.plain('#33333d', 3), roughness: 0.9, metalness: 0 }));
+    def('metal', this.lit({ map: T.plain('#40445a', 4, 500), roughness: 0.4, metalness: 0.7 }));
+    def('sidewalk', this.lit({ map: T.pavement(), roughness: 0.55, metalness: 0.15 }), false, sh);
+    def('wood', this.lit({ map: T.plain('#8a6448', 5, 900), roughness: 0.6, metalness: 0 }));
+    def('leather', this.lit({ map: T.plain('#7a1420', 6, 500, -10, 10), roughness: 0.38, metalness: 0.05 }));
+    def('leaf', this.lit({ emissive: 0x0a5a4c, emissiveIntensity: 0.4, roughness: 0.8, metalness: 0, flatShading: true }));
+    def('neon', new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false, false);
+    def('paint', new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), false, false);
+    def('signs', new THREE.MeshBasicMaterial({ map: T.signAtlas(SIGNS), toneMapped: false, transparent: true, side: THREE.DoubleSide }), false, false);
+    def('blades', new THREE.MeshBasicMaterial({ map: T.bladeAtlas(BLADES), toneMapped: false, transparent: true, side: THREE.DoubleSide }), false, false);
+    this.streakMat = def('streak', new THREE.MeshBasicMaterial({ map: T.glow(), vertexColors: true, transparent: true, opacity: 0.32,
+      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3 }), false, false);
+    def('glass', new THREE.MeshStandardMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.9, depthWrite: false, side: THREE.DoubleSide }), false, false);
+    const far = T.facade('tower', 99);
+    this.farMat = def('far', new THREE.MeshBasicMaterial({ map: far.emissive, color: 0x8890b0 }), false, false);
   }
 
   async build(progress = () => {}) {
-    const r = rng(1337);
-    this.lights();
+    const r = rng(2077);
+    this.materials();
+    progress(0.15, 'Chaussées');
     this.ground();
-    progress(0.3, 'Rues');
-    const tints = ['#3af0ff', '#ff2bd6', '#b28cff'];
-    const facades = [];
-    for (let i = 0; i < 6; i++) facades.push(windowTexture(rng(100 + i), 0.25 + i * 0.07, tints[i % 3]));
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x15141d, roughness: 0.9 });
-    const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x2b2a35, roughness: 0.55, metalness: 0.1 });
-    let signIndex = 0;
-    for (let bx = -RANGE; bx <= RANGE; bx++) {
-      for (let bz = -RANGE; bz <= RANGE; bz++) {
-        const cx = bx * PITCH, cz = bz * PITCH;
-        // trottoir (marche de 15 cm, franchissable)
-        this.addBox(BLOCK, 0.15, BLOCK, cx, 0, cz, sidewalkMat, { shadow: false });
-        if (bx === 0 && bz === 0) { this.plaza(cx, cz); continue; }
-        // 1 ou 4 bâtiments par pâté
-        const split = r() < 0.5 ? 1 : 2;
-        const cell = (BLOCK - 4) / split;
-        for (let ix = 0; ix < split; ix++) for (let iz = 0; iz < split; iz++) {
-          const w = cell - 1 - r() * 3, d = cell - 1 - r() * 3;
-          const dist = Math.hypot(bx, bz);
-          const h = 10 + r() * (25 + dist * 14) + (r() < 0.12 ? 50 : 0);
-          const x = cx - (BLOCK - 4) / 2 + cell * (ix + 0.5);
-          const z = cz - (BLOCK - 4) / 2 + cell * (iz + 0.5);
-          const tex = facades[Math.floor(r() * facades.length)].clone();
-          tex.repeat.set(Math.max(1, Math.round(w / 4)), Math.max(1, Math.round(h / 8)));
-          tex.needsUpdate = true;
-          const side = new THREE.MeshStandardMaterial({
-            map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.9,
-            roughness: 0.45, metalness: 0.2, color: 0x8a8aa0,
-          });
-          this.addBox(w, h, d, x, 0.15, z, [side, side, roofMat, roofMat, side, side]);
-          // enseigne néon sur la façade côté rue
-          if (r() < 0.55) {
-            const col = NEON[Math.floor(r() * NEON.length)];
-            const txt = SIGNS[signIndex++ % SIGNS.length];
-            const mat = new THREE.MeshBasicMaterial({ map: signTexture(txt, col), toneMapped: false, transparent: true });
-            const sw = Math.min(w * 0.85, 9);
-            const sign = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * 96 / 512), mat);
-            const faceZ = (iz === split - 1) ? 1 : -1;
-            sign.position.set(x, 4 + r() * 4, z + faceZ * (d / 2 + 0.05));
-            if (faceZ < 0) sign.rotation.y = Math.PI;
-            this.scene.add(sign);
-          }
-          // bande néon verticale sur une arête
-          if (r() < 0.35) {
-            const col = NEON[Math.floor(r() * NEON.length)];
-            const strip = new THREE.Mesh(new THREE.BoxGeometry(0.25, h * 0.8, 0.25),
-              new THREE.MeshBasicMaterial({ color: col, toneMapped: false }));
-            strip.position.set(x + w / 2, 0.15 + h * 0.45, z + d / 2);
-            this.scene.add(strip);
-          }
-        }
-        if ((bx + bz) % 2 === 0) this.streetLamp(cx + BLOCK / 2 + 1, cz + BLOCK / 2 + 1, r);
-      }
-      progress(0.3 + 0.6 * (bx + RANGE + 1) / (2 * RANGE + 1), 'Bâtiments');
-      await new Promise(requestAnimationFrame); // laisse respirer l'écran de chargement
+    await tick();
+    progress(0.3, 'Immeubles');
+    let n = 0;
+    for (let bx = -RANGE; bx <= RANGE; bx++) for (let bz = -RANGE; bz <= RANGE; bz++) {
+      this.block(bx, bz, r);
+      progress(0.3 + 0.4 * (++n / 9), 'Immeubles');
+      if (n % 3 === 0) await tick();
     }
+    progress(0.72, 'Horizon');
+    this.skyline(r);
+    progress(0.8, 'Mobilier urbain');
+    this.furniture(r);
+    this.plaza(0, 0);
+    await tick();
+    progress(0.9, 'Assemblage');
+    this.batch.build(this.scene, (key) => this.mats[key]);
     this.bounds();
     progress(1, 'Prêt');
   }
 
-  lights() {
-    this.scene.add(new THREE.HemisphereLight(0x8f86ff, 0x3a2550, 2.2));
-    const moon = new THREE.DirectionalLight(0x9db4ff, 1.6);
-    moon.position.set(-40, 80, 30);
-    if (this.profile.shadows) {
-      moon.castShadow = true;
-      moon.shadow.mapSize.set(this.profile.shadowSize, this.profile.shadowSize);
-      const s = moon.shadow.camera; s.left = -40; s.right = 40; s.top = 40; s.bottom = -40; s.near = 1; s.far = 220;
-      moon.shadow.bias = -0.0005;
-    }
-    this.scene.add(moon); this.scene.add(moon.target);
-    this.moon = moon;
-  }
-
-  /** La zone d'ombre suit le joueur (ombres nettes là où on regarde, coût constant). */
-  followShadows(p) {
-    if (!this.moon.castShadow) return;
-    this.moon.position.set(p.x - 40, p.y + 80, p.z + 30);
-    this.moon.target.position.copy(p);
-  }
-
+  // ---------- sol ----------
   ground() {
-    const mat = new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: 0xb0b0c4, roughness: 0.3, metalness: 0.15 });
-    const size = (RANGE * 2 + 3) * PITCH;
+    const a = T.asphalt(), size = 460;
+    a.map.repeat.set(size / 16, size / 16); a.rough.repeat.set(size / 16, size / 16);
+    const mat = new THREE.MeshStandardMaterial({ map: a.map, roughnessMap: a.rough, roughness: 1, metalness: 0.45, color: 0xa8a8bc });
     const g = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
-    g.rotation.x = -Math.PI / 2;
-    g.receiveShadow = this.profile.shadows;
+    g.rotation.x = -Math.PI / 2; g.receiveShadow = this.profile.shadows; g.name = 'ground';
     this.scene.add(g);
-    // marquages au sol (axe des rues)
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0x55536a });
-    for (let i = -RANGE; i < RANGE; i++) {
-      const c = (i + 0.5) * PITCH;
-      for (const [w, d, x, z] of [[0.25, size, c, 0], [size, 0.25, 0, c]]) {
-        const l = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lineMat);
-        l.rotation.x = -Math.PI / 2; l.position.set(x, 0.01, z); this.scene.add(l);
+    // marquages : axes en pointillés et passages piétons
+    const roads = [-72, -24, 24, 72], cross = (v) => roads.some((c) => Math.abs(v - c) < 9);
+    const quad = (w, d, x, z, col) => this.batch.add('paint', new THREE.PlaneGeometry(w, d), M(x, 0.02, z, 0, -Math.PI / 2), col);
+    for (const c of roads) for (let v = -76; v < 76; v += 7) {
+      if (cross(v + 1.5)) continue;
+      quad(0.22, 3, c, v + 1.5, 0xd8c070); quad(3, 0.22, v + 1.5, c, 0xd8c070);
+    }
+    for (const cx of [-24, 24]) for (const cz of [-24, 24]) for (const s of [-1, 1]) for (let i = -2.5; i <= 2.5; i++) {
+      quad(0.7, 3.2, cx + i * 1.6, cz + s * 9.2, 0xc8c8d8); quad(3.2, 0.7, cx + s * 9.2, cz + i * 1.6, 0xc8c8d8);
+    }
+  }
+
+  // ---------- pâtés ----------
+  block(bx, bz, r) {
+    const cx = bx * PITCH, cz = bz * PITCH;
+    this.box('sidewalk', BLOCK, GROUND, BLOCK, cx, 0, cz, { tile: [2, 2], solid: true });
+    const e = BLOCK / 2 - 2.3;       // circuit piéton, entre façades et jardinières
+    this.sidewalkLoops.push([[cx - e, cz - e], [cx + e, cz - e], [cx + e, cz + e], [cx - e, cz + e]]);
+    if (bx === 0 && bz === 0) return;
+    const isBar = bx === 1 && bz === 0;
+    const pattern = isBar ? 1 : Math.floor(r() * 4);
+    const lots = [];
+    const xs = pattern === 0 || pattern === 2 ? [[-ZONE, ZONE]] : [[-ZONE, 0], [0, ZONE]];
+    const zs = pattern === 0 || pattern === 1 ? [[-ZONE, ZONE]] : [[-ZONE, 0], [0, ZONE]];
+    for (const [x0, x1] of xs) for (const [z0, z1] of zs) lots.push({ x0: cx + x0, x1: cx + x1, z0: cz + z0, z1: cz + z1, cx, cz });
+    lots.forEach((lot, i) => {
+      const big = (lot.x1 - lot.x0) * (lot.z1 - lot.z0) > 300;
+      let type = big ? pick(r, ['tower', 'tower', 'tech', 'resid']) : pick(r, ['resid', 'resid', 'shop', 'shop', 'tech', 'tower']);
+      const bar = isBar && i === 0;
+      if (bar) type = 'resid';
+      this.building(lot, type, r, { hollow: bar });
+      if (bar) buildBar(this, lot);
+    });
+  }
+
+  /** Faces donnant sur la rue : { nx, nz, pos, a0, a1 } (normale, plan de façade, étendue). */
+  streetFaces(lot) {
+    const f = [], { x0, x1, z0, z1, cx, cz } = lot;
+    if (x1 >= cx + ZONE - 0.01) f.push({ nx: 1, nz: 0, pos: x1, a0: z0, a1: z1 });
+    if (x0 <= cx - ZONE + 0.01) f.push({ nx: -1, nz: 0, pos: x0, a0: z0, a1: z1 });
+    if (z1 >= cz + ZONE - 0.01) f.push({ nx: 0, nz: 1, pos: z1, a0: x0, a1: x1 });
+    if (z0 <= cz - ZONE + 0.01) f.push({ nx: 0, nz: -1, pos: z0, a0: x0, a1: x1 });
+    return f;
+  }
+  /** Point du monde sur une face : `along` le long de la façade, `out` vers la rue. */
+  onFace(f, along, out) { return f.nx ? [f.pos + f.nx * out, along] : [along, f.pos + f.nz * out]; }
+  faceRy(f) { return f.nx ? f.nx * Math.PI / 2 : (f.nz > 0 ? 0 : Math.PI); }
+
+  building(lot, type, r, { hollow = false } = {}) {
+    const w = lot.x1 - lot.x0, d = lot.z1 - lot.z0, x = (lot.x0 + lot.x1) / 2, z = (lot.z0 + lot.z1) / 2;
+    const faces = this.streetFaces(lot), tint = pick(r, TINTS[type]), neon = pick(r, NEON);
+    const k = { tower: 5 + Math.floor(r() * 9), resid: 2 + Math.floor(r() * 4), shop: 1 + Math.floor(r() * 2), tech: 3 + Math.floor(r() * 5) }[type];
+    const up = k * FLOOR2, y1 = GROUND + PODIUM + 0.5, H = y1 + up;
+    const fkey = `f_${type}${type === 'tower' || type === 'resid' ? Math.floor(r() * 2) : 0}`;
+    // rez-de-chaussée commercial + bandeau
+    if (!hollow) {
+      this.box('store' + Math.floor(r() * 3), w, PODIUM, d, x, GROUND, z, { tile: [8, PODIUM] });
+      this.solid(lot.x0, GROUND, lot.z0, lot.x1, H, lot.z1);
+    } else this.solid(lot.x0, GROUND + PODIUM, lot.z0, lot.x1, H, lot.z1);
+    this.box('metal', w + 0.6, 0.5, d + 0.6, x, GROUND + PODIUM, z);
+    // étages
+    if (type === 'tower') {
+      const h1 = FLOOR2 * Math.max(2, Math.round(k * 0.65)), h2 = up - h1;
+      this.box(fkey, w - 1.5, h1, d - 1.5, x, y1, z, { tile: [8, FLOOR2], color: tint });
+      this.box('metal', w - 1.2, 0.4, d - 1.2, x, y1 + h1, z);
+      this.box(fkey, w - 5, h2, d - 5, x, y1 + h1 + 0.4, z, { tile: [8, FLOOR2], color: tint });
+      const top = H + 0.4, cw = w - 5, cd = d - 5;
+      for (const s of [-1, 1]) { this.box('neon', cw + 0.3, 0.25, 0.15, x, top, z + s * cd / 2, { color: neon }); this.box('neon', 0.15, 0.25, cd + 0.3, x + s * cw / 2, top, z, { color: neon }); }
+      for (const [sx, sz] of [[-1, -1], [1, 1]]) this.box('neon', 0.18, h1 * 0.9, 0.18, x + sx * (w - 1.5) / 2, y1, z + sz * (d - 1.5) / 2, { color: neon });
+      this.cyl('metal', 0.12, 9, x, top, z);
+      this.beacon(x, top + 9.2, z);
+    } else if (type === 'resid') {
+      this.box(fkey, w - 0.6, up, d - 0.6, x, y1, z, { tile: [8, FLOOR2], color: tint });
+      for (const f of faces) {                                       // balcons côté rue
+        const len = f.a1 - f.a0 - 2.4, mid = (f.a0 + f.a1) / 2;
+        for (let fl = 1; fl < k * 2; fl++) {
+          if (r() < 0.25) continue;
+          const y = y1 + fl * 3.2 - 0.1, [bx_, bz_] = this.onFace(f, mid, 0.25), [rx, rz] = this.onFace(f, mid, 0.82);
+          this.box('concrete', f.nx ? 1.15 : len, 0.12, f.nx ? len : 1.15, bx_, y, bz_);
+          this.box('metal', f.nx ? 0.05 : len, 0.95, f.nx ? len : 0.05, rx, y + 0.12, rz);
+        }
+      }
+      this.box('concrete', w - 0.2, 0.7, d - 0.2, x, H, z);
+      this.cyl('metal', 1.1, 2.2, x + w * 0.2, H + 0.7, z - d * 0.2, 0x8a7a70, 10);
+      this.box('metal', 2, 1.2, 1.4, x - w * 0.2, H + 0.7, z + d * 0.15);
+    } else if (type === 'shop') {
+      this.box(fkey, w - 0.4, up, d - 0.4, x, y1, z, { tile: [8, FLOOR2], color: tint });
+      this.box('concrete', w, 0.5, d, x, H, z);
+      const f = faces[Math.floor(r() * faces.length)];
+      if (f) this.billboard(f, H + 0.5, Math.min(f.a1 - f.a0 - 2, 11), r);
+    } else {
+      this.box(fkey, w - 0.8, up, d - 0.8, x, y1, z, { tile: [8, FLOOR2], color: tint });
+      this.box('metal', w - 0.4, 0.6, d - 0.4, x, H, z);
+      for (let i = 0; i < 3; i++) this.box('metal', 1.6 + r(), 1 + r() * 1.5, 1.6 + r(), x + (r() - 0.5) * (w - 4), H + 0.6, z + (r() - 0.5) * (d - 4));
+      for (const f of faces.slice(0, 2)) for (let i = 0; i < 3; i++) {   // conduites verticales
+        const [px, pz] = this.onFace(f, f.a0 + 1 + i * 0.7, -0.15);
+        this.cyl('metal', 0.18, up, px, y1, pz, i === 1 ? 0xb06030 : 0xffffff);
+      }
+      for (const [sx, sz] of [[-1, 1], [1, -1]]) this.box('neon', 0.14, up, 0.14, x + sx * (w - 0.8) / 2, y1, z + sz * (d - 0.8) / 2, { color: neon });
+    }
+    // enseignes, liserés et reflets sur la chaussée
+    for (const f of faces) {
+      const fw = f.a1 - f.a0, mid = (f.a0 + f.a1) / 2, ry = this.faceRy(f), col = pick(r, NEON);
+      const [lx, lz] = this.onFace(f, mid, 0.34);
+      this.box('neon', f.nx ? 0.06 : fw, 0.08, f.nx ? fw : 0.06, lx, GROUND + PODIUM - 0.05, lz, { color: col });
+      if (r() < 0.8 && !(hollow && f.nx === -1)) {
+        const idx = Math.floor(r() * SIGNS.length), sw = Math.min(fw * 0.55, 7.5), along = mid + (r() - 0.5) * (fw - sw) * 0.6;
+        this.sign(f, idx, sw, along, GROUND + PODIUM + 1.5);
+      }
+      if (r() < 0.6 && up > 8) {
+        const idx = Math.floor(r() * BLADES.length), along = f.a0 + 1.5 + r() * (fw - 3), y = y1 + 2.2 + r() * Math.min(8, up - 8);
+        const [px, pz] = this.onFace(f, along, 1.0);
+        this.batch.add('blades', atlasPlane(1.15, 4.6, idx, 0, 8, 1), M(px, y + 2.3, pz, ry + Math.PI / 2));
+        this.box('metal', f.nx ? 1.6 : 0.08, 0.08, f.nx ? 0.08 : 1.6, ...this.onFaceY(f, along, 0.8, y + 4.6));
+        this.streak(f, along, 2.2, BLADES[idx].color, 0.55);
       }
     }
   }
+  onFaceY(f, along, out, y) { const [x, z] = this.onFace(f, along, out); return [x, y, z]; }
 
-  streetLamp(x, z, r) {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x222230, metalness: 0.8, roughness: 0.4 });
-    this.addBox(0.25, 6, 0.25, x, 0, z, mat);
-    const col = NEON[Math.floor(r() * 2)];
-    const head = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.18, 0.4), new THREE.MeshBasicMaterial({ color: col, toneMapped: false }));
-    head.position.set(x - 0.7, 6, z); this.scene.add(head);
-    if (this.lampCount < this.profile.lights && Math.hypot(x, z) < 110) {
-      const l = new THREE.PointLight(col, 90, 26, 2);
-      l.position.set(x - 0.7, 5.6, z); this.scene.add(l); this.lampCount++;
+  sign(f, idx, sw, along, y) {
+    const [px, pz] = this.onFace(f, along, 0.4);
+    this.batch.add('signs', atlasPlane(sw, sw / 4, idx % 2, Math.floor(idx / 2), 2, 8), M(px, y, pz, this.faceRy(f)));
+    this.streak(f, along, sw * 0.9, SIGNS[idx].color, 1);
+  }
+  /** Reflet d'une source lumineuse sur la chaussée mouillée, devant la façade. */
+  streak(f, along, width, color, strength) {
+    const len = 10, [px, pz] = this.onFace(f, along, 3 + len / 2);
+    const c = new THREE.Color(color).multiplyScalar(strength);
+    this.batch.add('streak', new THREE.PlaneGeometry(width, len), M(px, 0.03, pz, this.faceRy(f), -Math.PI / 2), c);
+  }
+
+  billboard(f, y, size, r) {
+    const kind = this.billboards ? this.billboards.length : 0;
+    if (!this.billboards) this.billboards = [];
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: T.billboard(kind, 300 + kind) }, uTime: { value: 0 }, uPower: { value: 1 } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D map; uniform float uTime, uPower; varying vec2 vUv;
+        void main(){ vec2 uv = vUv; float band = step(0.96, fract(uv.y * 3.0 - uTime * 0.35));
+          uv.x += band * 0.02 * sin(uTime * 40.0);
+          vec3 c = texture2D(map, uv).rgb; c *= 0.82 + 0.18 * sin(uv.y * 420.0 + uTime * 6.0);
+          c *= 0.92 + 0.08 * sin(uTime * 13.0); float edge = smoothstep(0.0, 0.04, uv.x) * smoothstep(1.0, 0.96, uv.x);
+          gl_FragColor = vec4(c * uPower * 1.25, (0.55 + 0.4 * max(c.r, max(c.g, c.b))) * edge); }`,
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+    const mid = (f.a0 + f.a1) / 2, [px, pz] = this.onFace(f, mid, -0.6);
+    m.position.set(px, y + size / 2 + 1.2, pz); m.rotation.y = this.faceRy(f);
+    this.scene.add(m); this.billboards.push(mat);
+    for (const s of [-0.4, 0.4]) { const [sx, sz] = this.onFace(f, mid + s * size, -0.7); this.cyl('metal', 0.1, 1.3, sx, y, sz); }
+    this.streak(f, mid, size * 0.8, pick(r, NEON), 0.9);
+  }
+
+  beacon(x, y, z) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3040, toneMapped: false }));
+    m.position.set(x, y, z); this.scene.add(m);
+    const phase = (x * 7 + z * 3) % 2;
+    this.animated.push((t) => { m.visible = ((t + phase) % 2) < 0.9; });
+  }
+
+  // ---------- ceinture de tours et horizon ----------
+  skyline(r) {
+    const row = (horizontal, sign) => {
+      const from = horizontal ? -105 : -LIMIT, to = horizontal ? 105 : LIMIT;
+      for (let a = from; a < to - 1;) {
+        const w = Math.min(to - a, 18 + r() * 12), depth = 25, k = 6 + Math.floor(r() * 12), h = k * FLOOR2;
+        const c = sign * (LIMIT + depth / 2), x = horizontal ? a + w / 2 : c, z = horizontal ? c : a + w / 2;
+        const type = pick(r, ['tower', 'tower', 'tech', 'resid']);
+        const key = `f_${type}${type === 'tech' ? 0 : Math.floor(r() * 2)}`;
+        const bw = horizontal ? w : depth, bd = horizontal ? depth : w;
+        this.box('store' + Math.floor(r() * 3), bw, PODIUM, bd, x, 0, z, { tile: [8, PODIUM] });
+        this.box(key, bw - 0.6, h, bd - 0.6, x, PODIUM, z, { tile: [8, FLOOR2], color: pick(r, TINTS[type]) });
+        this.solid(x - bw / 2, 0, z - bd / 2, x + bw / 2, h + PODIUM, z + bd / 2);
+        const f = horizontal ? { nx: 0, nz: -sign, pos: sign * LIMIT, a0: a, a1: a + w } : { nx: -sign, nz: 0, pos: sign * LIMIT, a0: a, a1: a + w };
+        if (r() < 0.7) { const idx = Math.floor(r() * SIGNS.length); this.sign(f, idx, Math.min(w * 0.5, 8), a + w / 2, PODIUM + 2 + r() * 6); }
+        if (r() < 0.5) { const [nx_, nz_] = this.onFace(f, a + 0.3, 0.1); this.box('neon', 0.2, h * 0.8, 0.2, nx_, PODIUM, nz_, { color: pick(r, NEON) }); }
+        if (r() < 0.3) this.beacon(x, h + PODIUM + 0.5, z);
+        a += w;
+      }
+    };
+    row(true, 1); row(true, -1); row(false, 1); row(false, -1);
+    for (let i = 0; i < 46; i++) {                      // silhouettes lointaines, noyées dans la brume
+      const a = (i / 46) * Math.PI * 2 + r() * 0.1, dist = 150 + r() * 90, w = 22 + r() * 26, h = 90 + r() * 190;
+      this.box('far', w, h, w, Math.cos(a) * dist, 0, Math.sin(a) * dist, { tile: [16, 12.8], color: pick(r, [0xffffff, 0xff9ad8, 0x9fe8ff, 0xffd9a0]) });
     }
   }
 
+  // ---------- mobilier urbain ----------
+  furniture(r) {
+    const lampAt = [];
+    for (let bx = -RANGE; bx <= RANGE; bx++) for (let bz = -RANGE; bz <= RANGE; bz++) {
+      const cx = bx * PITCH, cz = bz * PITCH, e = BLOCK / 2 - 0.9;
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {            // lampadaires aux angles
+        const x = cx + sx * e, z = cz + sz * e, col = (bx + bz) % 2 ? 0xff9ad8 : 0x9fe8ff;
+        this.cyl('metal', 0.09, 6.4, x, GROUND, z);
+        this.solid(x - 0.12, GROUND, z - 0.12, x + 0.12, 6.5, z + 0.12);
+        this.box('metal', 0.1, 0.1, 1.9, x, GROUND + 6.3, z + sz * 0.9);
+        this.box('neon', 0.34, 0.1, 1.3, x, GROUND + 6.18, z + sz * 1.2, { color: col });
+        lampAt.push({ x, z: z + sz * 1.2, col, d: Math.hypot(x, z) });
+      }
+      if (bx === 0 && bz === 0) continue;
+      for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const s of [-7, 7]) {   // arbres en jardinière
+        if (r() < 0.2) continue;
+        const x = cx + nx * (BLOCK / 2 - 1) + (nz ? s : 0), z = cz + nz * (BLOCK / 2 - 1) + (nx ? s : 0);
+        this.tree(x, z, r);
+      }
+    }
+    lampAt.sort((a, b) => a.d - b.d).slice(0, this.profile.lights).forEach((l) => {
+      const p = new THREE.PointLight(l.col, 70, 26, 2); p.position.set(l.x, 5.9, l.z); this.scene.add(p); this.lampLights.push(p);
+    });
+    // distributeurs lumineux sur la place : [x, z, direction de la façade lumineuse]
+    for (const [x, z, fx, fz, col] of [[-12.4, -7, 1, 0, NEON[1]], [12.4, 8, -1, 0, NEON[0]], [5, -12.4, 0, 1, NEON[2]]]) {
+      this.box('metal', fx ? 0.8 : 1, 2, fx ? 1 : 0.8, x, GROUND, z, { solid: true });
+      this.box('neon', fx ? 0.04 : 0.8, 1.2, fx ? 0.8 : 0.04, x + fx * 0.41, GROUND + 0.6, z + fz * 0.41, { color: new THREE.Color(col).multiplyScalar(0.7) });
+    }
+    // câbles tendus au-dessus des rues, avec lanternes
+    for (let i = 0; i < 12; i++) {
+      const horizontal = i % 2 === 0, road = pick(r, [-24, 24]), along = -60 + r() * 120, y = 8 + r() * 5;
+      if (Math.abs(Math.abs(along) - 24) < 8) continue;
+      const x = horizontal ? road : along, z = horizontal ? along : road;
+      this.box('metal', horizontal ? 20 : 0.05, 0.05, horizontal ? 0.05 : 20, x, y, z);
+      for (let k = -2; k <= 2; k += 2) this.box('neon', 0.3, 0.42, 0.3, x + (horizontal ? k * 3 : 0), y - 0.5, z + (horizontal ? 0 : k * 3), { color: pick(r, [NEON[2], NEON[5], NEON[0]]) });
+    }
+  }
+
+  tree(x, z, r) {
+    this.box('concrete', 1.3, 0.55, 1.3, x, GROUND, z, { solid: true });
+    this.box('neon', 1.34, 0.05, 1.34, x, GROUND + 0.3, z, { color: 0x1a8a7a });
+    const h = 2.6 + r() * 1.4;
+    this.cyl('metal', 0.09, h, x, GROUND + 0.55, z, 0x6a5a50, 6);
+    for (let i = 0; i < 5; i++) {
+      const s = 0.42 + r() * 0.4;
+      this.batch.add('leaf', new THREE.IcosahedronGeometry(1, 0), M(x + (r() - 0.5) * 1.1, GROUND + 0.55 + h + (r() - 0.35) * 0.8, z + (r() - 0.5) * 1.1, r() * 3, r() * 3, s),
+        pick(r, [0x1c7a68, 0x249a80, 0x1c6a88, 0x1c7a68, 0x6a3a98]));
+    }
+  }
+
+  // ---------- place centrale ----------
   plaza(cx, cz) {
-    const metal = new THREE.MeshStandardMaterial({ color: 0x4a4a6a, metalness: 0.4, roughness: 0.35 });
-    const crate = new THREE.MeshStandardMaterial({ color: 0x4a3a2a, roughness: 0.8, metalness: 0.2 });
-    // socle central + hologramme
-    this.addBox(6, 0.6, 6, cx, 0.15, cz - 6, metal);
+    this.box('metal', 6, 0.6, 6, cx, GROUND, cz - 6, { solid: true, color: 0xb0b0d0 });
+    for (const s of [-1, 1]) { this.box('neon', 6.1, 0.06, 0.06, cx, GROUND + 0.3, cz - 6 + s * 3.02, { color: NEON[1] }); this.box('neon', 0.06, 0.06, 6.1, cx + s * 3.02, GROUND + 0.3, cz - 6, { color: NEON[1] }); }
     const holo = new THREE.Mesh(new THREE.IcosahedronGeometry(1.6, 1),
       new THREE.MeshBasicMaterial({ color: 0x3af0ff, wireframe: true, transparent: true, opacity: 0.8, toneMapped: false }));
     holo.position.set(cx, 3.4, cz - 6);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.05, 8, 64),
-      new THREE.MeshBasicMaterial({ color: 0xff2bd6, toneMapped: false }));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.05, 8, 64), new THREE.MeshBasicMaterial({ color: 0xff2bd6, toneMapped: false }));
     ring.position.copy(holo.position); ring.rotation.x = Math.PI / 2;
     this.scene.add(holo, ring);
-    const glow = new THREE.PointLight(0x3af0ff, 120, 22, 2); glow.position.copy(holo.position); this.scene.add(glow);
+    const glow = new THREE.PointLight(0x3af0ff, 110, 22, 2); glow.position.copy(holo.position); this.scene.add(glow);
     this.animated.push((t) => { holo.rotation.y = t * 0.6; holo.rotation.x = Math.sin(t * 0.4) * 0.3;
       ring.position.y = 3.4 + Math.sin(t * 1.3) * 0.4; ring.scale.setScalar(1 + Math.sin(t * 2) * 0.05); });
-    // parcours de caisses pour tester saut / montée
-    const steps = [[1.4, 1, 1.4, 6, 4], [1.4, 1, 1.4, 8, 3], [1.4, 2, 1.4, 9.8, 1.5], [3, 3, 3, 12, -1]];
-    for (const [w, h, d, x, z] of steps) this.addBox(w, h, d, cx + x, 0.15, cz + z, crate);
-    // bancs
-    for (const s of [-1, 1]) this.addBox(3, 0.5, 0.7, cx + s * 7, 0.15, cz + 11, metal);
-    // kiosque néon
-    this.addBox(3, 3, 2, cx - 9, 0.15, cz - 2, metal);
-    const k = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.56), new THREE.MeshBasicMaterial({ map: signTexture('INFO', 0x7cff4f), toneMapped: false }));
-    k.position.set(cx - 9, 2.6, cz - 0.94); this.scene.add(k);
+    // caisses (parcours de saut)
+    for (const [w, h, d, x, z] of [[1.4, 1, 1.4, 6, 4], [1.4, 1, 1.4, 8, 3], [1.4, 2, 1.4, 9.8, 1.5], [3, 3, 3, 12, -1]])
+    {
+      this.box('wood', w, h, d, cx + x, GROUND, cz + z, { solid: true, color: 0xc8b8a0 });
+      for (const e of [-1, 1]) {                                   // liserés lumineux : volumes lisibles de nuit
+        this.box('neon', w + 0.04, 0.05, 0.05, cx + x, GROUND + h - 0.05, cz + z + e * d / 2, { color: NEON[2] });
+        this.box('neon', 0.05, 0.05, d + 0.04, cx + x + e * w / 2, GROUND + h - 0.05, cz + z, { color: NEON[2] });
+      }
+    }
+    // bancs (utilisables) et kiosque
+    for (const s of [-1, 1]) {
+      this.box('metal', 3, 0.45, 0.7, cx + s * 7, GROUND, cz + 11, { solid: true, color: 0xc0c0e0 });
+      this.box('neon', 3, 0.04, 0.04, cx + s * 7, GROUND + 0.05, cz + 10.64, { color: NEON[0] });
+      this.box('metal', 3, 0.5, 0.1, cx + s * 7, GROUND + 0.45, cz + 11.3, { color: 0xc0c0e0 });
+      for (const o of [-0.8, 0.8]) this.seat(cx + s * 7 + o, GROUND + 0.45, cz + 10.95, 0);
+    }
+    this.box('metal', 3, 3, 2, cx - 9, GROUND, cz - 2, { solid: true });
+    this.batch.add('signs', atlasPlane(2.8, 0.7, 1, 5, 2, 8), M(cx - 9, 2.75, cz - 0.97, 0));
+    // dallage lumineux et jardinières
+    for (const s of [-1, 1]) { this.box('neon', 0.08, 0.02, 26, cx + s * 13, GROUND, cz, { color: 0x144a5a }); this.box('neon', 26, 0.02, 0.08, cx, GROUND, cz + s * 13, { color: 0x144a5a }); }
+    const r = rng(9);
+    for (const [x, z] of [[-13, -13], [13, -13], [-13, 13], [13, 13], [-13, 3], [2.6, 13.2]]) this.tree(cx + x, cz + z, r);
   }
+
+  /** Déclare un siège utilisable : point d'assise et orientation du personnage assis. */
+  seat(x, y, z, yaw) { this.interactables.push({ type: 'seat', pos: new THREE.Vector3(x, y, z), yaw, radius: 1.5, label: 'S\'asseoir' }); }
 
   bounds() {
-    // murs invisibles en bordure du quartier
-    const L = LIMIT + 1, H = 60;
-    for (const [x, z, w, d] of [[0, L, L * 2, 1], [0, -L, L * 2, 1], [L, 0, 1, L * 2], [-L, 0, 1, L * 2]]) {
-      this.colliders.push({ box: new THREE.Box3(new THREE.Vector3(x - w / 2, -1, z - d / 2), new THREE.Vector3(x + w / 2, H, z + d / 2)) });
-    }
+    const L = LIMIT + 0.5, H = 80;
+    for (const [x, z, w, d] of [[0, L, L * 2, 1], [0, -L, L * 2, 1], [L, 0, 1, L * 2], [-L, 0, 1, L * 2]])
+      this.solid(x - w / 2, -1, z - d / 2, x + w / 2, H, z + d / 2);
   }
 
-  update(t) { for (const f of this.animated) f(t); }
+  /** Vrai si le point est à l'intérieur d'un obstacle haut (sert à valider une position sauvegardée). */
+  blocked(p) {
+    return this.colliders.some((c) => !c.off && c.box.max.y > p.y + 0.5 && c.box.min.y < p.y + 1.6 &&
+      p.x > c.box.min.x && p.x < c.box.max.x && p.z > c.box.min.z && p.z < c.box.max.z);
+  }
+
+  /** `night` (0 jour → 1 nuit) pilote l'émission des fenêtres, vitrines et reflets. */
+  setNight(n) {
+    if (Math.abs(n - this.night) < 0.004 && this._nightSet) return;
+    this.night = n; this._nightSet = true;
+    for (const e of this.nightMats) e.m.emissiveIntensity = e.day + (e.night - e.day) * n;
+    this.streakMat.opacity = 0.08 + 0.24 * n;
+    this.farMat.color.setScalar(0.25 + 0.45 * n);
+    for (const l of this.lampLights) l.intensity = 70 * n;
+    if (this.billboards) for (const b of this.billboards) b.uniforms.uPower.value = 0.55 + 0.45 * n;
+  }
+
+  update(t, dt = 0, playerPos = null) {
+    for (const f of this.animated) f(t, dt, playerPos);
+    if (this.billboards) for (const b of this.billboards) b.uniforms.uTime.value = t;
+  }
 }
+
+const rng = T.rng;
+const tick = () => new Promise(requestAnimationFrame);

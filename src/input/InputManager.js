@@ -13,13 +13,13 @@ export class InputManager {
     this.joy = { id: null, x: 0, y: 0, ox: 0, oy: 0 };
     this.lookId = null; this.lx = 0; this.ly = 0;
     this.look = { dx: 0, dy: 0 };
-    this.jumpQueued = false; this.crouchQueued = false;
+    this.jumpQueued = false; this.crouchQueued = false; this.actQueued = false;
     this.runToggle = false;
     this.onCamToggle = () => {}; this.onZoom = () => {};
 
     const $ = (id) => document.getElementById(id);
     this.el = { joyZone: $('joy-zone'), base: $('joy-base'), knob: $('joy-knob'), lookZone: $('look-zone'),
-      jump: $('btn-jump'), run: $('btn-run'), crouch: $('btn-crouch'), cam: $('btn-cam') };
+      act: $('btn-act'), jump: $('btn-jump'), run: $('btn-run'), crouch: $('btn-crouch'), cam: $('btn-cam') };
     this.keyboard(); this.touch(); this.buttons();
     addEventListener('blur', () => this.reset());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.reset(); });
@@ -28,7 +28,7 @@ export class InputManager {
 
   reset() {
     this.keys.clear(); this.endJoy(); this.lookId = null;
-    this.look.dx = this.look.dy = 0; this.jumpQueued = this.crouchQueued = false;
+    this.look.dx = this.look.dy = 0; this.jumpQueued = this.crouchQueued = this.actQueued = false;
   }
 
   keyboard() {
@@ -38,6 +38,7 @@ export class InputManager {
       if (e.code === 'Space') { this.jumpQueued = true; e.preventDefault(); }
       else if (e.code === 'KeyC' || e.code === 'ControlLeft') this.crouchQueued = true;
       else if (e.code === 'KeyV') this.onCamToggle();
+      else if (e.code === 'KeyE' || e.code === 'KeyF') this.actQueued = true;
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     document.addEventListener('mousemove', (e) => {
@@ -92,6 +93,7 @@ export class InputManager {
   buttons() {
     const press = (el, fn) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (this.enabled) fn(); });
     press(this.el.jump, () => { this.jumpQueued = true; });
+    press(this.el.act, () => { this.actQueued = true; });
     press(this.el.crouch, () => { this.crouchQueued = true; });
     press(this.el.cam, () => this.onCamToggle());
     press(this.el.run, () => { this.runToggle = !this.runToggle; this.el.run.classList.toggle('on', this.runToggle); });
@@ -110,5 +112,6 @@ export class InputManager {
   }
   consumeLook() { const l = { dx: this.look.dx, dy: this.look.dy }; this.look.dx = this.look.dy = 0; return l; }
   consumeJump() { const j = this.jumpQueued; this.jumpQueued = false; return j; }
+  consumeAct() { const a = this.actQueued; this.actQueued = false; return a; }
   consumeCrouch() { const c = this.crouchQueued; this.crouchQueued = false; return c; }
 }

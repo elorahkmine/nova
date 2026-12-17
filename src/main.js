@@ -1,19 +1,27 @@
+import * as THREE from 'three';
 import { Settings, PROFILES, VERSION } from './core/Settings.js';
 import { EventBus } from './core/EventBus.js';
 import { Loop } from './core/Loop.js';
 import { SaveManager } from './save/SaveManager.js';
 import { Renderer } from './render/Renderer.js';
 import { World } from './world/World.js';
+import { Sky } from './world/Sky.js';
 import { Weather } from './world/Weather.js';
 import { Character } from './character/Character.js';
 import { PlayerController } from './player/PlayerController.js';
 import { CameraRig } from './camera/CameraRig.js';
 import { InputManager } from './input/InputManager.js';
+import { InteractionManager } from './interaction/InteractionManager.js';
+import { NpcManager } from './npc/NpcManager.js';
+import { Vehicle } from './vehicle/Vehicle.js';
+import { AudioManager } from './audio/AudioManager.js';
 import { UIManager } from './ui/UIManager.js';
 
 // Assemblage des modules. Aucun module ne dépend de main.js : ils communiquent par leurs
 // interfaces publiques et par le bus d'événements.
 const SLOT = 'slot-1';
+const START_CLOCK = 21 * 60;           // minutes de jeu au premier lancement
+const CLOCK_RATE = 0.5;                // minutes de jeu par seconde (une journée = 48 min réelles)
 
 async function boot() {
   const settings = new Settings();
@@ -25,50 +33,112 @@ async function boot() {
   ui.progress(0.05, 'Moteur de rendu');
   const gfx = new Renderer(document.getElementById('view'), profile);
   const world = new World(gfx.scene, profile);
-  await world.build((v, t) => ui.progress(0.1 + v * 0.8, t));
+  await world.build((v, t) => ui.progress(0.1 + v * 0.7, t));
+  ui.progress(0.82, 'Ciel');
+  const sky = new Sky(gfx, world, profile);
   const weather = new Weather(gfx.scene, profile);
-  const character = new Character(gfx.scene);
+  const character = new Character(gfx.scene, undefined, { shadows: profile.shadows });
   const player = new PlayerController(world, character);
   const rig = new CameraRig(gfx.camera, settings);
   const input = new InputManager();
+  const interactions = new InteractionManager(world);
+  const audio = new AudioManager(settings);
+  ui.progress(0.88, 'Habitants');
+  const npcs = new NpcManager(gfx.scene, world, profile);
+  // véhicules : un utilisable près de la place, d'autres garés dans le quartier
+  const car = new Vehicle(gfx.scene, world, { x: 20.2, z: 9, yaw: 0, drivable: true, shadows: profile.shadows });
+  for (const [x, z, yaw, color, glowColor] of [[-20.2, -8, Math.PI, 0x8a3050, 0x3af0ff], [27.8, -52, 0, 0x30324a, 0xffb020],
+    [-52, 20.2, Math.PI / 2, 0xd0d4e0, 0xff2bd6], [44, -27.8, -Math.PI / 2, 0x2a6a50, 0x7cff4f], [-27.8, 56, Math.PI, 0x6a4a9a, 0x3af0ff]])
+    new Vehicle(gfx.scene, world, { x, z, yaw, color, glowColor, shadows: profile.shadows });
+
   input.onCamToggle = () => { rig.toggle(); document.getElementById('btn-cam').classList.toggle('on', rig.firstPerson); };
   input.onZoom = (d) => { rig.zoom(d); settings.save(); };
+  world.onDoor = () => audio.door();
 
-  // --- sauvegarde locale du personnage ---
+  // --- état de jeu ---
+  let clock = START_CLOCK;
+  let driving = null;                   // véhicule conduit, ou null
+  const driveTarget = { pos: car.pos, eye: 1.12, camScale: 1.9, character: { setFirstPerson() {} } };
+  const tmp = new THREE.Vector3();
+
+  const enterVehicle = (v) => {
+    driving = v; v.enter(); player.seat = null; player.crouch = false; rig.yaw = v.yaw; rig.pitch = 0.22;
+    driveTarget.pos = v.pos; audio.carDoor(); ui.hint('Joystick : accélérer / tourner · Sortir : bouton d\'action', 5000);
+  };
+  const exitVehicle = () => {
+    const out = driving.exit(); player.teleport(out, driving.yaw); driving = null; audio.carDoor(); ui.speed(null);
+  };
+
+  // --- sauvegarde locale du personnage (compatible avec les sauvegardes 0.1.0) ---
   ui.progress(0.95, 'Sauvegarde');
   const saves = new SaveManager();
   await saves.init();
   const rec = await saves.load(SLOT).catch(() => null);
   if (rec?.position) {
     player.teleport(rec.position, rec.yaw || 0);
+    if (world.blocked(player.pos)) player.teleport(world.spawn);      // le quartier a changé : retour au point de départ
     rig.yaw = rec.camYaw ?? rec.yaw ?? 0;
     if (rec.cameraMode === 'first') { rig.mode = 'first'; document.getElementById('btn-cam').classList.add('on'); }
+    if (typeof rec.clock === 'number') clock = rec.clock;
+    if (rec.vehicle) { car.pos.set(rec.vehicle.x, 0, rec.vehicle.z); car.yaw = rec.vehicle.yaw; car.sync(); car.park(); }
   }
-  const snapshot = () => ({
-    position: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
-    yaw: player.yaw, camYaw: rig.yaw, cameraMode: rig.mode,
-  });
+  const snapshot = () => {
+    const p = driving ? driving.exitSpot() : player.pos;            // au volant : on enregistre la position à pied équivalente
+    return { position: { x: p.x, y: p.y, z: p.z }, yaw: player.yaw, camYaw: rig.yaw, cameraMode: rig.mode, clock,
+      vehicle: { x: car.pos.x, z: car.pos.z, yaw: car.yaw } };
+  };
   const save = () => saves.save(SLOT, snapshot()).catch((e) => console.warn('[Save]', e));
   setInterval(save, 5000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   addEventListener('pagehide', save);
 
-  bus.on('ui:menu', (open) => { input.enabled = !open; if (open) { input.reset(); document.exitPointerLock?.(); } });
-  bus.on('player:respawn', () => player.teleport(world.spawn));
+  bus.on('ui:menu', (open) => { input.enabled = !open; audio.click(); if (open) { input.reset(); document.exitPointerLock?.(); } });
+  bus.on('player:respawn', () => { if (driving) exitVehicle(); player.teleport(world.spawn); });
   bus.on('settings:profile', async () => { await save(); location.reload(); });
+  bus.on('settings:volume', () => audio.applyVolumes());
 
   // --- boucle ---
-  let clock = 22 * 60; // minutes de jeu ; le cycle jour/nuit complet arrive en phase 8
   let lastClock = '';
   const loop = new Loop((dt, t) => {
     input.update();
-    player.update(dt, input, rig.yaw, rig.firstPerson);
-    if (player.pos.y < -20) player.teleport(world.spawn);   // filet de sécurité
-    rig.update(dt, player, input.consumeLook(), world.colliders);
-    world.update(t);
-    world.followShadows(player.pos);
-    weather.update(t, gfx.camera.position);
-    clock = (clock + dt * 0.5) % 1440;
+    const act = input.consumeAct();
+    let focus;
+    if (driving) {
+      const dyaw = driving.update(dt, input);
+      rig.yaw += dyaw;                                               // la caméra suit le cap de la voiture
+      if (driving.impact) audio.bump();
+      driving.seat(tmp); character.root.position.copy(tmp); character.root.rotation.y = driving.yaw;
+      player.pos.copy(driving.pos); player.yaw = driving.yaw;
+      character.update(dt, { speed: 0, onGround: true, seated: true, driving: true });
+      input.consumeJump(); input.consumeCrouch();
+      ui.action(Math.abs(driving.speed) < 1.5 ? 'Sortir' : null);
+      ui.speed(Math.abs(driving.speed) * 3.6);
+      focus = driving.pos;
+      rig.update(dt, driveTarget, input.consumeLook(), world.colliders);
+      if (act && Math.abs(driving.speed) < 1.5) exitVehicle();
+    } else {
+      player.update(dt, input, rig.yaw, rig.firstPerson);
+      if (player.pos.y < -20) player.teleport(world.spawn);          // filet de sécurité
+      if (character.stepped) audio.step(world.bar.inside(player.pos), player.speed > 4);
+      if (player.landed) audio.land();
+      rig.update(dt, player, input.consumeLook(), world.colliders);
+      const it = player.seated ? null : interactions.update(player.pos, rig.forward);
+      ui.action(player.seated ? 'Se lever' : it ? it.label : null);
+      if (act) {
+        if (player.seated) player.stand();
+        else if (it?.type === 'seat') { player.sit(it); audio.click(); }
+        else if (it?.type === 'vehicle') enterVehicle(it.vehicle);
+      }
+      focus = player.pos;
+    }
+    const camPos = gfx.camera.position, indoor = world.bar.inside(camPos);
+    npcs.update(dt, player.pos, t);
+    world.update(t, dt, player.pos);
+    clock = (clock + dt * CLOCK_RATE) % 1440;
+    sky.update(clock, focus, camPos);
+    weather.update(t, camPos, dt, indoor);
+    audio.update(dt, { rain: weather.intensity, indoor: indoor ? 1 : 0, barDist: camPos.distanceTo(world.bar.door),
+      doorOpen: world.barDoor.open, driving: !!driving, speed: driving ? driving.speed : 0, night: sky.night });
     const text = String(Math.floor(clock / 60)).padStart(2, '0') + ':' + String(Math.floor(clock % 60)).padStart(2, '0');
     if (text !== lastClock) ui.clock(lastClock = text);
     gfx.render();
@@ -87,14 +157,15 @@ async function boot() {
       settings.autoResolved = slow >= 6 && i > 0 ? order[i - 1] : profileName;
       settings.save();
       if (settings.autoResolved !== profileName) {
-        gfx.profile = PROFILES[settings.autoResolved]; gfx.resize();   // effet immédiat sur la résolution
-        ui.hint('Graphismes ajustés pour la fluidité');
+        gfx.profile = { ...profile, pixelRatio: PROFILES[settings.autoResolved].pixelRatio }; gfx.resize();   // effet immédiat sur la résolution
+        ui.hint('Graphismes ajustés pour la fluidité (complet au prochain lancement)');
       }
     }
   };
 
-  // crochet de test / débogage (lecture seule pour les tests automatisés)
-  window.NOVA = { version: VERSION, player, rig, input, world, settings, loop, gfx, save, profileName };
+  // crochet de test / débogage
+  window.NOVA = { version: VERSION, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions,
+    get driving() { return driving; }, get clock() { return clock; }, set clock(v) { clock = v; } };
 
   ui.progress(1, 'Prêt');
   loop.start();

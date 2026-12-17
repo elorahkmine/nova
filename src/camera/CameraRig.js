@@ -38,6 +38,7 @@ export class CameraRig {
     this.pitch += look.dy * s * (this.settings.invertY ? -1 : 1);
     const lim = this.firstPerson ? [-1.45, 1.45] : [-0.6, 1.25];
     this.pitch = THREE.MathUtils.clamp(this.pitch, lim[0], lim[1]);
+    this.forward = { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) };
 
     this.eye += (player.eye - this.eye) * Math.min(1, dt * 10);
     head.set(player.pos.x, player.pos.y + this.eye, player.pos.z);
@@ -48,10 +49,10 @@ export class CameraRig {
     } else {
       // direction tête -> caméra ; on raccourcit la distance si un obstacle s'interpose
       dir.set(sy * cp, sp, cy * cp);
-      let d = this.settings.camDistance;
+      let d = this.settings.camDistance * (player.camScale || 1);
       ray.set(head, dir);
       for (const c of colliders) {
-        if (c.box.containsPoint(head)) continue;
+        if (c.off || c.box.containsPoint(head)) continue;
         const hit = ray.intersectBox(c.box, tmpV);
         if (hit) { const hd = hit.distanceTo(head) - 0.25; if (hd < d) d = hd; }
       }

@@ -21,14 +21,30 @@ export class PlayerController {
     this.onGround = true;
     this.crouch = false;
     this.speed = 0;        // vitesse horizontale réelle (après collisions)
+    this.seat = null;      // siège occupé (interactable de type 'seat')
+    this.landed = false;   // vrai la frame où l'on retombe au sol (son)
   }
 
   get height() { return this.crouch ? 1.15 : 1.75; }
-  get eye() { return this.crouch ? 1.0 : 1.62; }
+  get eye() { return this.seat ? 0.8 : (this.crouch ? 1.0 : 1.62); }
+  get seated() { return !!this.seat; }
 
-  teleport(p, yaw = 0) { this.pos.copy(p); this.vel.set(0, 0, 0); this.yaw = yaw; }
+  sit(seat) { this.seat = seat; this.crouch = false; this.vel.set(0, 0, 0); this.pos.copy(seat.pos); this.yaw = seat.yaw; this.onGround = true; this.speed = 0; }
+  stand() {
+    if (!this.seat) return;
+    const y = this.seat.yaw; this.pos.x -= Math.sin(y) * 0.75; this.pos.z -= Math.cos(y) * 0.75;   // un pas devant le siège
+    this.seat = null; this.collide();
+  }
+
+  teleport(p, yaw = 0) { this.seat = null; this.pos.copy(p); this.vel.set(0, 0, 0); this.yaw = yaw; }
 
   update(dt, input, camYaw, firstPerson) {
+    this.landed = false;
+    if (this.seat) {                 // assis : on se relève en bougeant ou en sautant
+      const up = input.consumeJump() || Math.hypot(input.move.x, input.move.y) > 0.6; input.consumeCrouch();
+      if (up) this.stand();
+      else { this.character.root.position.copy(this.pos); this.character.root.rotation.y = this.yaw; this.character.update(dt, this); return; }
+    }
     // direction voulue dans le repère de la caméra (avant = -Z à yaw 0)
     const sx = Math.sin(camYaw), cx = Math.cos(camYaw);
     let wx = input.move.x * cx - input.move.y * sx;
@@ -57,9 +73,12 @@ export class PlayerController {
       this.pos.z += this.vel.z * dt / n;
       this.collide();
     }
+    const headBefore = this.pos.y + this.height;
     this.pos.y += this.vel.y * dt;
+    if (this.vel.y > 0) this.ceiling(headBefore);
     const ground = this.groundHeight();
     if (this.pos.y <= ground) {
+      if (!this.onGround && this.vel.y < -3) this.landed = true;
       this.pos.y = ground; this.vel.y = 0; this.onGround = true;
     } else if (this.onGround && this.vel.y <= 0 && this.pos.y - ground <= STEP) {
       this.pos.y = ground; this.vel.y = 0;       // descente de marche sans décoller
@@ -76,10 +95,22 @@ export class PlayerController {
     this.character.update(dt, this);
   }
 
+  /** Plafonds : on ne traverse pas par le bas un volume situé au-dessus de la tête. */
+  ceiling(headBefore) {
+    const p = this.pos, head = p.y + this.height;
+    for (const c of this.world.colliders) {
+      const b = c.box;
+      if (c.off || b.min.y < headBefore - 0.01 || b.min.y > head) continue;
+      if (p.x < b.min.x - RADIUS || p.x > b.max.x + RADIUS || p.z < b.min.z - RADIUS || p.z > b.max.z + RADIUS) continue;
+      p.y = b.min.y - this.height; this.vel.y = 0; return;
+    }
+  }
+
   collide() {
     const p = this.pos, h = this.height;
     for (const c of this.world.colliders) {
       const b = c.box;
+      if (c.off) continue;
       if (p.y + h <= b.min.y || p.y >= b.max.y - STEP) continue;   // au-dessus, ou marche franchissable
       const qx = Math.max(b.min.x, Math.min(p.x, b.max.x));
       const qz = Math.max(b.min.z, Math.min(p.z, b.max.z));
@@ -102,7 +133,7 @@ export class PlayerController {
     const p = this.pos; let g = 0;
     for (const c of this.world.colliders) {
       const b = c.box;
-      if (b.max.y > p.y + STEP || b.max.y <= g) continue;
+      if (c.off || b.max.y > p.y + STEP || b.max.y <= g) continue;
       if (p.x < b.min.x - FOOT || p.x > b.max.x + FOOT || p.z < b.min.z - FOOT || p.z > b.max.z + FOOT) continue;
       g = b.max.y;
     }

@@ -82,7 +82,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   f = await S(); ok('retour 3e personne', f.mode === 'third' && f.head);
 
   // --- collisions : courir droit dans un immeuble ---
-  await page.evaluate(() => { const n = window.NOVA; n.player.teleport({ x: 21, y: 0, z: 0 }); n.rig.yaw = -Math.PI / 2; n.rig.pitch = 0.2; });
+  await page.evaluate(() => { const n = window.NOVA; n.player.teleport({ x: 26, y: 0, z: 11.5 }); n.rig.yaw = -Math.PI / 2; n.rig.pitch = 0.2; });
   await page.tap('#btn-run');
   await touch('touchStart', [{ x: 150, y: 250, id: 1 }]); await touch('touchMove', [{ x: 150, y: 180, id: 1 }]);
   await sleep(600); const run = await S();

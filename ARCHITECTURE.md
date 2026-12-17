@@ -1,6 +1,6 @@
 # NOVA — Architecture et plan de développement
 
-Version actuelle : **0.1.0 (phase 1)**. Ce document est la référence technique ; il est mis à jour à chaque phase.
+Version actuelle : **0.2.0**. Ce document est la référence technique ; il est mis à jour à chaque phase.
 Spécification détaillée du combat (phase 7) : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md).
 
 ## 1. Principes
@@ -95,3 +95,22 @@ Le site est la racine du dépôt (chemins relatifs partout, aucun build). Le bac
 python3 -m http.server 8080      # puis http://localhost:8080
 node tests/phase1.test.js        # tests (Playwright + Chromium)
 ```
+
+## Ajouts de la version 0.2.0
+
+| Module | Rôle |
+|---|---|
+| `src/world/Batch.js` | Fusion de toute la géométrie fixe par matériau (≈150 appels de dessin pour le quartier entier). |
+| `src/world/Textures.js` | Textures procédurales (façades + carte émissive des fenêtres, vitrines, enseignes, asphalte mouillé, panneaux). |
+| `src/world/World.js` | Quartier 3×3 îlots : 4 familles d'immeubles, place centrale, mobilier, enseignes, reflets, limites. Déclare `colliders`, `interactables`, `sidewalkLoops`. |
+| `src/world/Interior.js` | Intérieur du SYNTH//BAR (porte automatique, comptoir, canapés, sièges utilisables). |
+| `src/world/Sky.js` | Horloge du monde → ciel, soleil/lune, brouillard, exposition, éclairage nocturne. |
+| `src/interaction/InteractionManager.js` | Choisit l'objet utilisable le plus pertinent ; un seul bouton d'action contextuel. |
+| `src/npc/NpcManager.js` | Passants (boucles de trottoir, pauses, évitement du joueur), habitants du bar, simulation par niveaux de distance. |
+| `src/vehicle/Vehicle.js` | Voiture : conduite arcade, collisions par 3 cercles, monter / descendre. |
+| `src/audio/AudioManager.js` | Son entièrement synthétisé (pluie, ville, pas, porte, moteur, musique du bar), 4 volumes. |
+
+Sauvegarde : schéma 1 inchangé ; champs ajoutés facultatifs (`clock`, `vehicle`). Une sauvegarde 0.1.0 est reprise telle quelle
+(si l'ancienne position tombe dans un nouveau mur, retour au point de départ).
+
+Le combat (docs/COMBAT-SPEC.md) arrivera dans `src/combat/` et s'appuiera sur `interactables`, `colliders` et le bouton d'action existants.

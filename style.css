@@ -54,3 +54,10 @@ button.small { width: 34px; height: 34px; font-size: 17px; }
 .note { font-size: 12px; opacity: .65; margin: 6px 0; }
 
 #error { position: fixed; inset: 0; z-index: 70; background: #07060f; padding: 30px; font-size: 14px; white-space: pre-wrap; }
+
+/* action contextuelle : un seul bouton dont le libellé suit ce qui est à portée */
+.ctx { position: absolute; left: 50%; bottom: max(86px, calc(env(safe-area-inset-bottom) + 70px)); transform: translateX(-50%);
+  padding: 12px 22px; min-height: 48px; font-size: 16px; font-weight: 700; border-radius: 26px; pointer-events: auto; z-index: 3;
+  background: rgba(58,240,255,.22); border-color: #3af0ff; box-shadow: 0 0 16px rgba(58,240,255,.45); white-space: nowrap; }
+#speed { position: absolute; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); font-size: 20px; font-weight: 700;
+  padding: 4px 14px; border-radius: 8px; background: rgba(10,8,25,.55); border: 1px solid rgba(255,43,214,.4); font-variant-numeric: tabular-nums; }

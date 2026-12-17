@@ -34,6 +34,8 @@
   <div id="hint"></div>
   <div id="joy-zone"><div id="joy-base"><div id="joy-knob"></div></div></div>
   <div id="look-zone"></div>
+  <button id="btn-act" class="ctx" hidden></button>
+  <div id="speed" hidden></div>
   <div id="actions">
     <button id="btn-cam" class="act" aria-label="Changer de caméra">CAM</button>
     <button id="btn-crouch" class="act" aria-label="S'accroupir">⤓</button>
@@ -55,13 +57,17 @@
   <label>Sensibilité caméra <input id="set-sens" type="range" min="0.3" max="2.5" step="0.1"></label>
   <label>Distance caméra (3e pers.) <input id="set-dist" type="range" min="1.8" max="7" step="0.1"></label>
   <label><input id="set-invert" type="checkbox"> Inverser l'axe vertical</label>
+  <label>Volume général <input id="set-vol-master" type="range" min="0" max="1" step="0.05"></label>
+  <label>Ambiance <input id="set-vol-ambience" type="range" min="0" max="1" step="0.05"></label>
+  <label>Effets <input id="set-vol-effects" type="range" min="0" max="1" step="0.05"></label>
+  <label>Musique <input id="set-vol-music" type="range" min="0" max="1" step="0.05"></label>
   <label><input id="set-fps" type="checkbox"> Afficher les FPS</label>
   <p class="note" id="profile-note"></p>
   <div class="row">
     <button id="set-reset">Revenir au point de départ</button>
     <button id="set-close">Fermer</button>
   </div>
-  <p class="note">NOVA v<span id="ver"></span> — Phase 1</p>
+  <p class="note">NOVA v<span id="ver"></span></p>
 </div>
 
 <div id="error" hidden></div>
