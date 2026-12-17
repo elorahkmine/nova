@@ -71,8 +71,11 @@ export class World {
     for (const [style, n] of [['tower', 2], ['resid', 2], ['shop', 1], ['tech', 1]]) for (let i = 0; i < n; i++) {
       const f = T.facade(style, seed++);
       const glass = style === 'tower';
+      // relief des encadrements + vitres réfléchissantes (profils Équilibré et Maximum)
+      const rl = this.profile.cheap ? {} : T.relief(f.map, f.emissive, { wall: glass ? 0.45 : 0.82, glass: 0.08, strength: glass ? 2 : 3.5 });
       def(`f_${style}${i}`, this.nightMat(this.lit({ map: f.map, emissiveMap: f.emissive, emissive: 0xffffff,
-        roughness: glass ? 0.22 : 0.7, metalness: glass ? 0.55 : 0.1 }), 0.1, 1.15));
+        ...(rl.normal ? { normalMap: rl.normal, roughnessMap: rl.rough, roughness: 1, metalness: glass ? 0.6 : 0.25 }
+          : { roughness: glass ? 0.22 : 0.7, metalness: glass ? 0.55 : 0.1 }) }), 0.1, 1.15));
     }
     ['#ffb060', '#40e0ff', '#ff50c8'].forEach((glow, i) => {
       const t = T.storefront(70 + i, glow);
@@ -82,6 +85,7 @@ export class World {
     def('metal', this.lit({ map: T.plain('#40445a', 4, 500), roughness: 0.4, metalness: 0.7 }));
     def('sidewalk', this.lit({ map: T.pavement(), roughness: 0.55, metalness: 0.15 }), false, sh);
     def('wood', this.lit({ map: T.plain('#8a6448', 5, 900), roughness: 0.6, metalness: 0 }));
+    def('fabric', this.lit({ map: T.plain('#b8b0a8', 11, 1400, -20, 20), roughness: 0.95, metalness: 0 }));
     def('leather', this.lit({ map: T.plain('#7a1420', 6, 500, -10, 10), roughness: 0.38, metalness: 0.05 }));
     def('leaf', this.lit({ emissive: 0x0a5a4c, emissiveIntensity: 0.4, roughness: 0.8, metalness: 0, flatShading: true }));
     def('neon', new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false, false);
@@ -123,8 +127,9 @@ export class World {
   // ---------- sol ----------
   ground() {
     const a = T.asphalt(), size = 460;
-    a.map.repeat.set(size / 16, size / 16); a.rough.repeat.set(size / 16, size / 16);
-    const mat = new THREE.MeshStandardMaterial({ map: a.map, roughnessMap: a.rough, roughness: 1, metalness: 0.45, color: 0xa8a8bc });
+    for (const t of [a.map, a.rough, a.normal]) t.repeat.set(size / 16, size / 16);
+    const mat = new THREE.MeshStandardMaterial({ map: a.map, roughnessMap: a.rough, roughness: 1, metalness: 0.45, color: 0xa8a8bc,
+      normalMap: a.normal, normalScale: new THREE.Vector2(0.45, 0.45) });
     const g = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
     g.rotation.x = -Math.PI / 2; g.receiveShadow = this.profile.shadows; g.name = 'ground';
     this.scene.add(g);
@@ -228,6 +233,7 @@ export class World {
       }
       for (const [sx, sz] of [[-1, 1], [1, -1]]) this.box('neon', 0.14, up, 0.14, x + sx * (w - 0.8) / 2, y1, z + sz * (d - 0.8) / 2, { color: neon });
     }
+    this.details(lot, type, faces, k, y1, H, hollow);
     // enseignes, liserés et reflets sur la chaussée
     for (const f of faces) {
       const fw = f.a1 - f.a0, mid = (f.a0 + f.a1) / 2, ry = this.faceRy(f), col = pick(r, NEON);
@@ -243,6 +249,49 @@ export class World {
         this.batch.add('blades', atlasPlane(1.15, 4.6, idx, 0, 8, 1), M(px, y + 2.3, pz, ry + Math.PI / 2));
         this.box('metal', f.nx ? 1.6 : 0.08, 0.08, f.nx ? 0.08 : 1.6, ...this.onFaceY(f, along, 0.8, y + 4.6));
         this.streak(f, along, 2.2, BLADES[idx].color, 0.55);
+      }
+    }
+  }
+  /** Détails d'architecture : corniches, auvents, climatiseurs, équipements de toiture. Tirage aléatoire séparé
+   *  (propre au terrain) pour ne pas modifier la disposition déjà validée des enseignes. */
+  details(lot, type, faces, k, y1, H, hollow) {
+    const r = rng(9000 + Math.round(lot.x0 * 13 + lot.z0 * 7)), w = lot.x1 - lot.x0, d = lot.z1 - lot.z0, x = (lot.x0 + lot.x1) / 2, z = (lot.z0 + lot.z1) / 2;
+    const AWN = [0xb03040, 0x2a8a90, 0xc08030, 0x5a4a9a, 0x308050, 0x9a9aa8];
+    if (type !== 'tower') {                                          // corniches à chaque niveau double
+      const inset = type === 'resid' ? 0.6 : type === 'shop' ? 0.4 : 0.8;
+      for (let fl = 1; fl < k; fl++) this.box('concrete', w - inset + 0.16, 0.16, d - inset + 0.16, x, y1 + fl * FLOOR2 - 0.08, z, { color: 0xd8d4d0 });
+    }
+    for (const f of faces) {
+      const fw = f.a1 - f.a0;
+      if (!hollow) for (let a = f.a0 + 1.2; a + 3 < f.a1; ) {        // auvents de toile au-dessus des vitrines
+        const len = 3 + r() * 3.5; if (a + len > f.a1 - 1) break;
+        if (r() < 0.55) {
+          const col = pick(r, AWN), [ax, az] = this.onFace(f, a + len / 2, 0.75), y = GROUND + PODIUM - 1.05;
+          this.box('fabric', f.nx ? 1.5 : len, 0.07, f.nx ? len : 1.5, ax, y, az, { color: col });
+          const [vx, vz] = this.onFace(f, a + len / 2, 1.48);
+          this.box('fabric', f.nx ? 0.04 : len, 0.3, f.nx ? len : 0.04, vx, y - 0.28, vz, { color: col });
+        }
+        a += len + 0.8 + r() * 2;
+      }
+      if (type === 'resid' || type === 'shop') for (let i = 0, n = Math.floor(fw / 5); i < n; i++) {   // climatiseurs
+        if (r() < 0.45) continue;
+        const [cx_, cz_] = this.onFace(f, f.a0 + 1.5 + r() * (fw - 3), type === 'resid' ? -0.05 : 0.05), y = y1 + 0.5 + Math.floor(r() * k * 2) * 3.2;
+        if (y > H - 1.5) continue;
+        this.box('metal', f.nx ? 0.5 : 0.95, 0.62, f.nx ? 0.95 : 0.5, cx_, y, cz_, { color: 0xd0d0d8 });
+      }
+    }
+    // toiture : antennes, gaines, réservoirs, garde-corps
+    const top = H + (type === 'resid' ? 0.7 : type === 'shop' ? 0.5 : type === 'tech' ? 0.6 : 0);
+    if (type !== 'tower') {
+      for (let i = 0, n = 2 + Math.floor(r() * 3); i < n; i++) {
+        const px = x + (r() - 0.5) * (w - 5), pz = z + (r() - 0.5) * (d - 5), h = 2 + r() * 4;
+        this.cyl('metal', 0.04, h, px, top, pz);
+        for (let b = 0; b < 3; b++) this.box('metal', 0.9 - b * 0.2, 0.03, 0.03, px, top + h - 0.3 - b * 0.35, pz);
+      }
+      for (let i = 0, n = 1 + Math.floor(r() * 3); i < n; i++)
+        this.box('metal', 0.5, 0.5, 3 + r() * 5, x + (r() - 0.5) * (w - 6), top, z + (r() - 0.5) * (d - 9), { color: 0xb8b8c4 });
+      for (const s of [-1, 1]) {
+        this.box('metal', w - 1, 0.05, 0.05, x, top + 0.9, z + s * (d / 2 - 0.5)); this.box('metal', 0.05, 0.05, d - 1, x + s * (w / 2 - 0.5), top + 0.9, z);
       }
     }
   }

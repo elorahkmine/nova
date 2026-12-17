@@ -140,26 +140,81 @@ export function bladeAtlas(items) {
   return tex(c, false, 8);
 }
 
-/** Chaussée mouillée : { map, rough } ; les flaques sont des zones de faible rugosité. */
-export function asphalt() {
-  const r = rng(7), S = 512, [c, g] = canvas(S, S), [cr, q] = canvas(S, S);
-  g.fillStyle = '#22222b'; g.fillRect(0, 0, S, S); noise(g, S, S, r, 9000, 24, 62, 0.7);
-  q.fillStyle = 'rgb(0,120,0)'; q.fillRect(0, 0, S, S);
-  for (let i = 0; i < 4000; i++) { q.fillStyle = `rgb(0,${90 + r() * 70},0)`; q.fillRect(r() * S, r() * S, 3, 3); }
-  for (let i = 0; i < 26; i++) {                         // flaques (répétées aux bords pour un raccord propre)
-    const x = r() * S, y = r() * S, rx = 18 + r() * 60, ry = 10 + r() * 34, a = r() * 3;
-    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
-      const gr = q.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rx);
-      gr.addColorStop(0, 'rgba(0,34,0,1)'); gr.addColorStop(0.55, 'rgba(0,40,0,0.9)'); gr.addColorStop(1, 'rgba(0,60,0,0)');
-      q.save(); q.translate(x + ox, y + oy); q.rotate(a); q.scale(1, ry / rx); q.translate(-x - ox, -y - oy);
-      q.fillStyle = gr; q.fillRect(x + ox - rx, y + oy - rx, rx * 2, rx * 2); q.restore();
-      g.save(); g.globalAlpha = 0.1; g.fillStyle = '#0c0c14'; g.beginPath(); g.ellipse(x + ox, y + oy, rx * 0.85, ry * 0.85, a, 0, 7); g.fill(); g.restore();
-    }
+/** Bruit de valeur raccordable (période = taille de la texture), 0..1. */
+function tileNoise(S, cells, r) {
+  const g = new Float32Array(cells * cells); for (let i = 0; i < g.length; i++) g[i] = r();
+  const out = new Float32Array(S * S), f = cells / S, sm = (t) => t * t * (3 - 2 * t);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const fx = x * f, fy = y * f, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = sm(fx - x0), ty = sm(fy - y0);
+    const x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+    const a = g[y0 * cells + x0], b = g[y0 * cells + x1], c = g[y1 * cells + x0], d = g[y1 * cells + x1];
+    out[y * S + x] = a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
   }
-  g.strokeStyle = 'rgba(8,8,12,0.6)'; g.lineWidth = 1.5;
+  return out;
+}
+const sstep = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+function dataTex(S, fill) {
+  const [c, g] = canvas(S, S), img = g.createImageData(S, S); fill(img.data); g.putImageData(img, 0, 0);
+  const t = tex(c, true, 8); t.colorSpace = THREE.NoColorSpace; return t;
+}
+/** Carte de normales à partir d'un champ de hauteur raccordable. */
+function normalTex(S, h, strength, mask) {
+  return dataTex(S, (d) => {
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const i = y * S + x, k = strength * (mask ? mask[i] : 1);
+      const dx = (h[y * S + (x + 1) % S] - h[y * S + (x + S - 1) % S]) * k, dy = (h[((y + 1) % S) * S + x] - h[((y + S - 1) % S) * S + x]) * k;
+      const l = 1 / Math.hypot(dx, dy, 1);
+      d[i * 4] = (-dx * l * 0.5 + 0.5) * 255; d[i * 4 + 1] = (dy * l * 0.5 + 0.5) * 255; d[i * 4 + 2] = l * 255; d[i * 4 + 3] = 255;
+    }
+  });
+}
+
+/** Chaussée mouillée : { map, rough, normal }. Les flaques suivent les creux d'un relief (formes irrégulières),
+ *  l'enrobé autour reste humide ; la surface des flaques est lisse, donc elle reflète le ciel et les néons. */
+export function asphalt() {
+  const r = rng(7), S = 512;
+  const low = tileNoise(S, 5, r), mid = tileNoise(S, 13, r), fine = tileNoise(S, 128, r), grain = new Float32Array(S * S);
+  const pud = new Float32Array(S * S), dry = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) {
+    const n = low[i] * 0.68 + mid[i] * 0.32;
+    pud[i] = sstep(0.58, 0.67, n); dry[i] = 1 - pud[i];
+    grain[i] = fine[i] * 0.7 + r() * 0.3;
+  }
+  const [c, g] = canvas(S, S), img = g.createImageData(S, S), d = img.data;
+  for (let i = 0; i < S * S; i++) {
+    const n = low[i] * 0.68 + mid[i] * 0.32, wet = sstep(0.42, 0.6, n);
+    const v = (30 + grain[i] * 34) * (1 - 0.3 * wet) * (1 - 0.15 * pud[i]);
+    d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v * 1.12 + 2; d[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  g.strokeStyle = 'rgba(8,8,12,0.55)'; g.lineWidth = 1.5;
   for (let i = 0; i < 10; i++) { g.beginPath(); let x = r() * S, y = r() * S; g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 60; y += (r() - 0.5) * 60; g.lineTo(x, y); } g.stroke(); }
-  const rough = tex(cr, true, 8); rough.colorSpace = THREE.NoColorSpace;
-  return { map: tex(c, true, 8), rough };
+  const rough = dataTex(S, (q) => {
+    for (let i = 0; i < S * S; i++) {
+      const n = low[i] * 0.68 + mid[i] * 0.32, wet = sstep(0.42, 0.6, n);
+      const v = ((0.78 - 0.3 * wet) + (grain[i] - 0.5) * 0.25) * dry[i] + 0.06 * pud[i];
+      q[i * 4] = 0; q[i * 4 + 1] = Math.max(0, Math.min(1, v)) * 255; q[i * 4 + 2] = 0; q[i * 4 + 3] = 255;
+    }
+  });
+  return { map: tex(c, true, 8), rough, normal: normalTex(S, grain, 1.0, dry) };
+}
+
+/** Relief et brillance déduits d'une façade dessinée : les vitres (sombres ou allumées) sont lisses et en retrait,
+ *  les murs sont mats. Renvoie { normal, rough } raccordés comme la texture d'origine. */
+export function relief(mapTex, emissiveTex, { wall = 0.8, glass = 0.12, strength = 3 } = {}) {
+  const c = mapTex.image, S = c.width, a = c.getContext('2d').getImageData(0, 0, S, S).data;
+  const e = emissiveTex ? emissiveTex.image.getContext('2d').getImageData(0, 0, S, S).data : null;
+  const h = new Float32Array(S * S), gl = new Float32Array(S * S);
+  for (let i = 0; i < S * S; i++) {
+    const lum = (a[i * 4] * 0.3 + a[i * 4 + 1] * 0.59 + a[i * 4 + 2] * 0.11) / 255;
+    const lit = e ? (e[i * 4] + e[i * 4 + 1] + e[i * 4 + 2]) / 765 : 0;
+    gl[i] = Math.max(sstep(0.16, 0.07, lum), sstep(0.12, 0.3, lit));        // 1 = vitre
+    h[i] = (1 - gl[i]) * (0.6 + lum * 0.8);
+  }
+  const rough = dataTex(S, (q) => { for (let i = 0; i < S * S; i++) { q[i * 4 + 1] = (wall + (glass - wall) * gl[i]) * 255; q[i * 4 + 3] = 255; } });
+  const normal = normalTex(S, h, strength);
+  for (const t of [rough, normal]) { t.anisotropy = 4; }
+  return { normal, rough };
 }
 
 export function pavement() {

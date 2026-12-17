@@ -53,7 +53,7 @@ export class Renderer {
     if (!this.composer) return this.renderer.render(this.scene, this.camera);
     // De jour, seules les sources vraiment intenses débordent ; la nuit, néons et fenêtres rayonnent.
     const n = this.night;
-    this.bloom.threshold = 1.3 - 0.95 * n; this.bloom.strength = 0.12 + 0.5 * n;
+    this.bloom.threshold = 1.3 - 0.72 * n; this.bloom.strength = 0.12 + 0.38 * n;
     this.composer.render();
   }
 }
