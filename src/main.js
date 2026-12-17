@@ -92,6 +92,17 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   addEventListener('pagehide', save);
 
+  // Export / import : la sauvegarde est liée à l'adresse du site ; ce code permet de l'emporter ailleurs.
+  const codeBox = document.getElementById('save-code'), note = (m) => { document.getElementById('save-note').textContent = m; };
+  document.getElementById('save-export').addEventListener('click', async () => {
+    await save(); codeBox.value = await saves.exportCode(SLOT); codeBox.select();
+    try { await navigator.clipboard.writeText(codeBox.value); note('Code copié. Gardez-le précieusement.'); } catch { note('Copiez ce code et gardez-le précieusement.'); }
+  });
+  document.getElementById('save-import').addEventListener('click', async () => {
+    try { await saves.importCode(SLOT, codeBox.value); note('Sauvegarde importée, redémarrage…'); setTimeout(() => location.reload(), 400); }
+    catch (e) { note('Code invalide : ' + e.message); }
+  });
+
   bus.on('ui:menu', (open) => { input.enabled = !open; audio.click(); if (open) { input.reset(); document.exitPointerLock?.(); } });
   bus.on('player:respawn', () => { if (driving) exitVehicle(); player.teleport(world.spawn); });
   bus.on('settings:profile', async () => { await save(); location.reload(); });
@@ -141,6 +152,7 @@ async function boot() {
       doorOpen: world.barDoor.open, driving: !!driving, speed: driving ? driving.speed : 0, night: sky.night });
     const text = String(Math.floor(clock / 60)).padStart(2, '0') + ':' + String(Math.floor(clock % 60)).padStart(2, '0');
     if (text !== lastClock) ui.clock(lastClock = text);
+    gfx.night = sky.night;
     gfx.render();
   });
 

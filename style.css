@@ -61,3 +61,5 @@ button.small { width: 34px; height: 34px; font-size: 17px; }
   background: rgba(58,240,255,.22); border-color: #3af0ff; box-shadow: 0 0 16px rgba(58,240,255,.45); white-space: nowrap; }
 #speed { position: absolute; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); font-size: 20px; font-weight: 700;
   padding: 4px 14px; border-radius: 8px; background: rgba(10,8,25,.55); border: 1px solid rgba(255,43,214,.4); font-variant-numeric: tabular-nums; }
+
+#save-code { width: 100%; margin-top: 6px; background: #0c0818; color: #cfe; border: 1px solid #3af0ff55; border-radius: 8px; font: 11px monospace; padding: 6px; resize: none; }

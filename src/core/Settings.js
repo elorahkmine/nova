@@ -1,11 +1,11 @@
 // Réglages joueur + profils graphiques. Persistés dans localStorage (petits, synchrones).
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0-dev';
 
 // cheap : matériaux simplifiés ; lights : lampadaires éclairants ; npcs : passants simulés.
 export const PROFILES = {
-  performance: { label: 'Performance', pixelRatio: 1, shadows: false, shadowSize: 0, rain: 1200, far: 280, fog: 0.011, antialias: false, lights: 2, npcs: 8, cheap: true },
-  balanced:    { label: 'Équilibré',   pixelRatio: 1.5, shadows: true, shadowSize: 1024, rain: 3500, far: 340, fog: 0.009, antialias: false, lights: 5, npcs: 14, cheap: false },
-  max:         { label: 'Maximum',     pixelRatio: 2, shadows: true, shadowSize: 2048, rain: 8000, far: 420, fog: 0.0075, antialias: true, lights: 9, npcs: 20, cheap: false },
+  performance: { label: 'Performance', pixelRatio: 1, shadows: false, shadowSize: 0, rain: 1200, far: 280, fog: 0.011, antialias: false, lights: 2, npcs: 8, cheap: true, bloom: false },
+  balanced:    { label: 'Équilibré',   pixelRatio: 1.5, shadows: true, shadowSize: 1024, rain: 3500, far: 340, fog: 0.009, antialias: false, lights: 5, npcs: 14, cheap: false, bloom: true },
+  max:         { label: 'Maximum',     pixelRatio: 2, shadows: true, shadowSize: 2048, rain: 8000, far: 420, fog: 0.0075, antialias: true, lights: 9, npcs: 20, cheap: false, bloom: true },
 };
 
 const KEY = 'nova.settings';

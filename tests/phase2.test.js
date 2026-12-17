@@ -37,7 +37,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.reload(); await ready();
   let s = await E(() => ({ x: NOVA.player.pos.x, z: NOVA.player.pos.z, v: NOVA.version, clock: NOVA.clock }));
   ok('sauvegarde 0.1.0 reprise (position conservée)', Math.hypot(s.x - 3, s.z - 12) < 0.5, `${s.x.toFixed(1)}, ${s.z.toFixed(1)}`);
-  ok('version', s.v === '0.2.0', s.v);
+  ok('version', /^0\.3\./.test(s.v), s.v);
   ok('démarrage sans erreur', errors.length === 0, errors.join(' | '));
 
   // --- quartier ---
@@ -152,6 +152,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   s = await E(() => ({ clock: NOVA.clock, cx: NOVA.car.pos.x, cz: NOVA.car.pos.z }));
   ok('sauvegarde : heure du monde conservée', Math.abs(s.clock - before.clock) < 5);
   ok('sauvegarde : voiture retrouvée là où elle a été laissée', Math.hypot(s.cx - before.cx, s.cz - before.cz) < 0.1);
+
+  // --- transfert de sauvegarde (export → effacement → import) ---
+  await page.tap('#btn-settings'); await sleep(200); await page.tap('#save-export'); await sleep(500);
+  const code = await E(() => document.getElementById('save-code').value);
+  ok('export : un code de sauvegarde est produit', /^NOVA1:/.test(code), code.length + ' caractères');
+  await E(() => { document.getElementById('save-code').value = 'NOVA1:abcd'; }); await page.tap('#save-import'); await sleep(300);
+  ok('import : un code invalide est refusé', (await E(() => document.getElementById('save-note').textContent)).includes('invalide'));
+  await E(() => new Promise((res) => { const r = indexedDB.open('nova', 1); r.onsuccess = () => { const tx = r.result.transaction('characters', 'readwrite'); tx.objectStore('characters').clear(); tx.oncomplete = res; }; }));
+  await E((c) => { document.getElementById('save-code').value = c; }, code); await page.tap('#save-import');
+  await sleep(1500); await ready();
+  s = await E(() => ({ cx: NOVA.car.pos.x, cz: NOVA.car.pos.z }));
+  ok('import : la partie exportée est retrouvée après effacement', Math.hypot(s.cx - before.cx, s.cz - before.cz) < 0.1);
+  ok('halo lumineux actif sur ce profil', await E(() => !!NOVA.gfx.composer === !!NOVA.gfx.profile.bloom));
 
   ok('aucune erreur pendant la session', errors.length === 0, errors.join(' | '));
   await browser.close(); server.close();

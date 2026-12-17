@@ -38,6 +38,28 @@ export class SaveManager {
     return rec;
   }
 
+  /** Sauvegarde → code texte transportable (changement d'appareil ou d'adresse du jeu). */
+  async exportCode(id) {
+    const rec = this.available ? await get(this.db, id) : null;
+    if (!rec) throw new Error('aucune sauvegarde');
+    return 'NOVA1:' + btoa(unescape(encodeURIComponent(JSON.stringify(rec))));
+  }
+  /** Code texte → sauvegarde. Refuse tout ce qui n'est pas une sauvegarde NOVA du bon schéma. */
+  async importCode(id, code) {
+    if (!this.available) throw new Error('stockage indisponible');
+    const m = /^NOVA1:([A-Za-z0-9+/=]+)$/.exec(String(code).trim());
+    if (!m) throw new Error('format inconnu');
+    let rec; try { rec = JSON.parse(decodeURIComponent(escape(atob(m[1])))); } catch { throw new Error('code abîmé'); }
+    const p = rec && rec.position;
+    if (!rec || rec.schema !== SCHEMA || !p || ![p.x, p.y, p.z].every(Number.isFinite)) throw new Error('contenu inattendu');
+    rec = { ...rec, id, updatedAt: new Date().toISOString() };
+    await new Promise((res, rej) => {
+      const tx = this.db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(rec); tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+    });
+    this.loadedAt = '';            // la sauvegarde automatique de cette session ne doit plus écraser l'import
+  }
+
   async save(id, data) {
     if (!this.available) return false;
     const current = await get(this.db, id).catch(() => null);

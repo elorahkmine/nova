@@ -1,8 +1,11 @@
 // Service worker de NOVA (portée : ce dossier uniquement).
 // Réseau d'abord pour toujours servir la dernière version ; copie locale si hors ligne.
-const CACHE = 'nova-v0.2.0';
+const CACHE = 'nova-v0.3.0-dev';
 const CORE = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
-  'vendor/three.module.min.js', 'src/main.js',
+  'vendor/three.module.min.js', 'vendor/addons/postprocessing/EffectComposer.js', 'vendor/addons/postprocessing/RenderPass.js',
+  'vendor/addons/postprocessing/ShaderPass.js', 'vendor/addons/postprocessing/UnrealBloomPass.js', 'vendor/addons/postprocessing/OutputPass.js',
+  'vendor/addons/postprocessing/Pass.js', 'vendor/addons/postprocessing/MaskPass.js', 'vendor/addons/shaders/CopyShader.js',
+  'vendor/addons/shaders/LuminosityHighPassShader.js', 'vendor/addons/shaders/OutputShader.js', 'src/main.js',
   'src/core/Settings.js', 'src/core/EventBus.js', 'src/core/Loop.js', 'src/save/SaveManager.js',
   'src/render/Renderer.js', 'src/world/World.js', 'src/world/Weather.js', 'src/world/Batch.js', 'src/world/Textures.js',
   'src/world/Interior.js', 'src/world/Sky.js', 'src/interaction/InteractionManager.js', 'src/npc/NpcManager.js',
