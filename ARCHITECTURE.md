@@ -1,0 +1,97 @@
+# NOVA — Architecture et plan de développement
+
+Version actuelle : **0.1.0 (phase 1)**. Ce document est la référence technique ; il est mis à jour à chaque phase.
+Spécification détaillée du combat (phase 7) : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md).
+
+## 1. Principes
+
+- **Aucune étape de build** : modules ES natifs + Three.js embarqué (`vendor/`). La racine du dépôt est le site ; n'importe quel hébergeur statique le sert tel quel.
+- **Un module = une responsabilité**, une interface publique réduite. Les modules ne se connaissent pas entre eux : `main.js` les assemble, `EventBus` transporte les événements.
+- **Logique séparée du rendu** : contrôleur, collisions, sauvegardes (et plus tard événements, combat, relations) ne dépendent pas du moteur 3D pour leurs règles.
+- **Jamais de réécriture** : chaque phase ajoute des modules ou étend les interfaces existantes ; les tests des phases précédentes doivent continuer à passer.
+
+## 2. Structure des dossiers
+
+```
+(racine du dépôt)
+  index.html            page d'entrée, HUD, import map
+  style.css             interface (mobile paysage d'abord, zones de sécurité)
+  manifest.webmanifest  PWA (plein écran, paysage)
+  sw.js                 service worker (réseau d'abord, cache hors ligne)
+  vendor/               three.module.min.js (r170, MIT)
+  src/
+    main.js             assemblage + boucle
+    core/               Settings (profils graphiques), EventBus, Loop
+    render/             Renderer (WebGL, scène, caméra, redimensionnement)
+    world/              World (quartier, colliders), Weather (pluie GPU)
+    character/          Character (corps articulé + animation procédurale)
+    player/             PlayerController (déplacement, saut, collisions)
+    camera/             CameraRig (1re / 3e personne, obstacles, transition)
+    input/              InputManager (clavier, souris, tactile)
+    ui/                 UIManager (chargement, HUD, paramètres)
+    save/               SaveManager (IndexedDB par personnage)
+  tests/                tests automatisés en navigateur réel (Playwright)
+  docs/                 spécifications détaillées par système
+```
+
+Modules prévus (créés dans leur phase) : `creator/` CharacterCreator, `animation/`, `interaction/` InteractionManager, `vehicle/`, `combat/`, `events/` EventManager + DecisionEngine, `quest/`, `relationship/`, `inventory/`, `economy/`, `cloud/` CloudSync, `audio/`, `npc/`.
+
+## 3. Contraintes WebGL mobile retenues
+
+| Contrainte | Réponse dans le code |
+|---|---|
+| GPU limité, écrans très denses | `pixelRatio` plafonné par profil (1 / 1,5 / 2) |
+| Coût des lumières dynamiques | nombre de lumières ponctuelles plafonné par profil ; néons en matériaux émissifs non éclairés |
+| Coût des ombres | désactivées en Performance ; une seule lumière à ombres, zone qui suit le joueur |
+| Appels de dessin | matériaux et textures partagés ; instanciation + fusion par pâté prévues en phase 2 |
+| Mémoire texture | textures générées par canvas (quelques Ko) ; atlas et KTX2 à l'arrivée d'assets réels |
+| CPU faible | pluie animée dans le vertex shader ; collisions boîtes simples ; pas de temps borné |
+| Perte de contexte WebGL | rendu suspendu puis repris, pas de plantage |
+| Onglet en arrière-plan | entrées remises à zéro, sauvegarde immédiate |
+| Tactile | Pointer Events multi-doigts, `touch-action: none`, zones de sécurité `env(safe-area-inset-*)` |
+| Performances variables | profil « Automatique » : estimation matérielle puis mesure FPS réelle et descente d'un cran |
+
+Chargement progressif par zones (streaming de quartiers, intérieurs chargés à l'entrée) : phases 2 et 5.
+
+## 4. Hébergement
+
+NOVA possède son propre dépôt (`elorahkmine/nova`), son propre site et son propre déploiement. Il ne partage aucune infrastructure avec un autre projet.
+
+| Solution gratuite | Atouts | Limites | Décision |
+|---|---|---|---|
+| **GitHub Pages** | HTTPS, URL permanente, déploiement par simple push | site statique seulement, dépôt public | **retenu pour le jeu** |
+| Cloudflare Pages / Netlify | CDN, prévisualisations | compte supplémentaire | solution de repli |
+
+Le site est la racine du dépôt (chemins relatifs partout, aucun build). Le backend cloud de la phase 11 sera un projet neuf, dédié à NOVA.
+
+## 5. Sauvegardes
+
+- **Local (phase 1, en place)** : IndexedDB `nova` → store `characters`, une entrée par personnage :
+  `{ id, schema, updatedAt (ISO 8601), position{x,y,z}, yaw, camYaw, cameraMode }`. Sauvegarde toutes les 5 s, à la mise en arrière-plan et à la fermeture. Une écriture est refusée si l'entrée stockée est plus récente que celle chargée (autre onglet).
+- **Réglages** : `localStorage["nova.settings"]` (par appareil, non synchronisés).
+- **Cloud (phase 11)** : backend gratuit (Supabase ou Firebase, à trancher en phase 11), authentification, un document par personnage + historique des N dernières versions. Résolution de conflit par `updatedAt` + numéro de révision ; en cas de divergence, on demande au joueur, jamais d'écrasement silencieux. Le jeu reste jouable hors ligne sur les données locales.
+- **Multijoueur futur** : chaque personnage a déjà un identifiant et un état sérialisable indépendant du rendu.
+
+## 6. Phases et critères de validation
+
+| Phase | Contenu | Validé quand |
+|---|---|---|
+| 1 | Fondations, contrôleur, 2 caméras, tactile, sauvegarde locale, PWA | tests `phase1.test.js` verts + essai sur téléphone réel via l'URL publique |
+| 2 | Premier quartier détaillé (identité, rues, mobilier, streaming) | 30 FPS stables sur téléphone milieu de gamme, profil Équilibré |
+| 3 | Créateur de personnage, plusieurs personnages, tenues | création, sauvegarde et changement de personnage sans perte |
+| 4 | Animations squelettiques, interactions contextuelles | s'asseoir, saisir, ouvrir une porte sans menu |
+| 5 | Bâtiments visitables, intérieurs, vitres | entrée/sortie sans écran de chargement bloquant |
+| 6 | Véhicules (conduite, collisions, sièges) | aucun véhicule ne traverse un obstacle |
+| 7 | Combat hybride (voir COMBAT-SPEC) et progression | prototype en 10 points jouable au tactile |
+| 8 | PNJ, cycle jour/nuit, météo, simulation par niveaux | population visible sans chute de FPS |
+| 9 | Relations et narration mature (adultes consentants, fondu narratif, rien d'explicite) | arcs relationnels persistants |
+| 10 | Monde étendu : nature, désert, espace | voyage entre zones intégré |
+| 11 | Comptes et sauvegarde cloud | conflit de sauvegarde géré sans perte |
+| 12 | Optimisation, publication finale, préparation multijoueur | audit performances + PWA installable |
+
+## 7. Lancer et tester
+
+```
+python3 -m http.server 8080      # puis http://localhost:8080
+node tests/phase1.test.js        # tests (Playwright + Chromium)
+```
