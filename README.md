@@ -6,6 +6,19 @@ RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Pr
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)
 
+## Jouer
+
+https://elorahkmine.github.io/nova/
+
+## Publier
+
+Le site est servi par GitHub Pages depuis la branche `gh-pages`. Publier = pousser `main` vers `gh-pages` :
+
+```
+git push origin main:gh-pages
+NOVA_URL=https://elorahkmine.github.io/nova/ node tests/phase1.test.js   # vérifie le site publié
+```
+
 ## Lancer en local
 
 ```
