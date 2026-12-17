@@ -60,6 +60,23 @@ export class SaveManager {
     this.loadedAt = '';            // la sauvegarde automatique de cette session ne doit plus écraser l'import
   }
 
+  /** Tous les personnages enregistrés (résumé), du plus récent au plus ancien. */
+  async list() {
+    if (!this.available) return [];
+    const all = await new Promise((res, rej) => { const r = this.db.transaction(STORE, 'readonly').objectStore(STORE).getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => rej(r.error); });
+    return all.filter((r) => r.schema === SCHEMA).map((r) => ({ id: r.id, name: r.name || 'Personnage', updatedAt: r.updatedAt, sex: r.look?.sex || 'm' })).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+  }
+  /** Crée un nouveau personnage sans toucher à celui en cours. */
+  async create(id, data) {
+    if (!this.available) throw new Error('stockage indisponible');
+    const rec = { ...data, id, schema: SCHEMA, updatedAt: new Date().toISOString() };
+    await new Promise((res, rej) => { const tx = this.db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).add(rec); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  }
+  async remove(id) {
+    if (!this.available) return;
+    await new Promise((res, rej) => { const tx = this.db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  }
+
   async save(id, data) {
     if (!this.available) return false;
     const current = await get(this.db, id).catch(() => null);

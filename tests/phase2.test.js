@@ -37,7 +37,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.reload(); await ready();
   let s = await E(() => ({ x: NOVA.player.pos.x, z: NOVA.player.pos.z, v: NOVA.version, clock: NOVA.clock }));
   ok('sauvegarde 0.1.0 reprise (position conservée)', Math.hypot(s.x - 3, s.z - 12) < 0.5, `${s.x.toFixed(1)}, ${s.z.toFixed(1)}`);
-  ok('version', /^0\.3\./.test(s.v), s.v);
+  ok('version', /^0\.[3-9]\./.test(s.v), s.v);
   ok('démarrage sans erreur', errors.length === 0, errors.join(' | '));
 
   // --- quartier ---

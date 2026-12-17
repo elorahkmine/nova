@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from '../../vendor/addons/utils/SkeletonUtils.js';
 import { Character, LOOKS } from './Character.js';
+import { ZONES, MATERIALS, coverage, normalizeLook } from './Wardrobe.js';
 
 // Personnages humains : corps, cheveux et animations du domaine public (CC0, Quaternius — voir assets/human/LICENCE-*.txt).
 // Même interface que l'ancien personnage géométrique (root, stepped, setFirstPerson, update) : le reste du jeu ne change pas,
@@ -10,18 +11,19 @@ import { Character, LOOKS } from './Character.js';
 // chaque élément est un fichier indépendant qu'on pourra remplacer par un modèle plus détaillé.
 
 const DIR = new URL('../../assets/human/', import.meta.url).href;
-const HAIRS = { m: ['hair_simpleparted', 'hair_buzzed', 'hair_long'], f: ['hair_long', 'hair_buns', 'hair_simpleparted'] };
 const HEIGHT = { m: 1.8, f: 1.69 };
 // vitesses de déplacement (m/s) pour lesquelles chaque cycle a été animé
 const GAITS = [['Walk_Loop', 1.45], ['Jog_Fwd_Loop', 3.3], ['Sprint_Loop', 6.4]];
-const REGION = (bone) => /^(Head|neck|hand|index|middle|ring|pinky|thumb)/.test(bone) ? -1
-  : /^(spine|clavicle|upperarm|lowerarm)/.test(bone) ? 0 : /^(pelvis|thigh|calf|root)/.test(bone) ? 1 : 2;
+// zone du corps pilotée par chaque os (ordre de ZONES) ; 9 = tête et cou, jamais couverts
+const ZONE_OF = (bone) => /^(Head|neck)/.test(bone) ? 9 : /^(hand|index|middle|ring|pinky|thumb)/.test(bone) ? 4 : /^(spine_02|spine_03|clavicle)/.test(bone) ? 0
+  : /^spine_01/.test(bone) ? 1 : /^upperarm/.test(bone) ? 2 : /^lowerarm/.test(bone) ? 3 : /^(pelvis|root)/.test(bone) ? 5 : /^thigh/.test(bone) ? 6 : /^calf/.test(bone) ? 7 : 8;
+const SKIN_TINT = { clair: [0xffffff, true], hale: [0xe2b99a, true], mat: [0xffffff, false], fonce: [0x9a7868, false] };
 
 export const HumanAssets = {
   ready: false, bodies: {}, hairs: {}, clips: {}, sit: {},
   async load(profile, progress = () => {}) {
     const loader = new GLTFLoader(), get = (f) => loader.loadAsync(DIR + f);
-    const names = [...new Set([...HAIRS.m, ...HAIRS.f])];
+    const names = ['hair_simpleparted', 'hair_buzzed', 'hair_long', 'hair_buns'];
     const files = ['anims.glb', 'body_m.glb', 'body_f.glb', 'body_m_lod.glb', 'body_f_lod.glb', ...names.map((n) => n + '.glb')];
     let done = 0;
     const res = await Promise.all(files.map((f) => get(f).then((g) => { progress(++done / files.length); return g; })));
@@ -54,77 +56,112 @@ export const HumanAssets = {
   },
 };
 
-/** Poids par zone de vêtement (veste, pantalon, chaussures) déduits du squelette : aucune texture supplémentaire. */
+/** Poids par zone du corps déduits du squelette (3 attributs) : les vêtements n'ont besoin d'aucune texture ni d'aucun maillage. */
 function clothAttribute(mesh) {
   const g = mesh.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, bones = mesh.skeleton.bones;
-  const out = new Float32Array(si.count * 3);
-  for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) {
-    const w = sw.getComponent(i, k); if (!w) continue;
-    const r = REGION(bones[si.getComponent(i, k)].name); if (r >= 0) out[i * 3 + r] += w;
-  }
-  g.setAttribute('cloth', new THREE.BufferAttribute(out, 3));
+  const w = new Float32Array(si.count * 10);
+  for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) { const v = sw.getComponent(i, k); if (v) w[i * 10 + ZONE_OF(bones[si.getComponent(i, k)].name)] += v; }
+  const mk = (o, n) => { const a = new Float32Array(si.count * n); for (let i = 0; i < si.count; i++) for (let k = 0; k < n; k++) a[i * n + k] = w[i * 10 + o + k]; return new THREE.BufferAttribute(a, n); };
+  g.setAttribute('clothA', mk(0, 4)); g.setAttribute('clothB', mk(4, 4)); g.setAttribute('clothC', mk(8, 2));
 }
 
-function clothMaterial(base, look, skinMap) {
+function clothMaterial(base) {
   const m = base.clone();
-  if (skinMap) m.map = skinMap;
-  const u = { uJacket: { value: new THREE.Color(look.jacket) }, uPants: { value: new THREE.Color(look.pants) },
-    uShoes: { value: new THREE.Color(look.shoes ?? 0x16161c) }, uTrim: { value: new THREE.Color(look.neon) } };
+  const u = { uGarb: { value: ZONES.map(() => new THREE.Vector4()) }, uGarbMat: { value: ZONES.map(() => new THREE.Vector4()) }, uSkinTint: { value: new THREE.Color(1, 1, 1) } };
   m.userData.cloth = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 cloth; varying vec3 vCloth;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = cloth;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCloth; uniform vec3 uJacket, uPants, uShoes, uTrim;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 clothA; attribute vec4 clothB; attribute vec2 clothC; varying vec4 vClothA; varying vec4 vClothB; varying vec2 vClothC;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvClothA = clothA; vClothB = clothB; vClothC = clothC;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vClothA; varying vec4 vClothB; varying vec2 vClothC; uniform vec4 uGarb[9]; uniform vec4 uGarbMat[9]; uniform vec3 uSkinTint;')
       .replace('#include <map_fragment>', `#include <map_fragment>
-        float cJ = vCloth.x, cP = vCloth.y, cS = vCloth.z, cAll = cJ + cP + cS, cMask = step(0.5, cAll);
-        vec3 cCol = cS > max(cJ, cP) ? uShoes : (cJ >= cP ? uJacket : uPants);
-        float cLum = dot(diffuseColor.rgb, vec3(0.3333));
-        diffuseColor.rgb = mix(diffuseColor.rgb, cCol * (0.75 + cLum * 0.7), cMask);
-        float cHem = cMask * (1.0 - smoothstep(0.0, 0.045, abs(cAll - 0.56))) + (1.0 - smoothstep(0.0, 0.02, abs(cJ - cP))) * step(0.3, min(cJ, cP));`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, cMask * 0.75));')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.72, cMask);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uTrim * cHem * 0.9;');
+        int cZone = -1; float cW = vClothC.y;
+        if (vClothA.x > cW) { cW = vClothA.x; cZone = 0; } if (vClothA.y > cW) { cW = vClothA.y; cZone = 1; }
+        if (vClothA.z > cW) { cW = vClothA.z; cZone = 2; } if (vClothA.w > cW) { cW = vClothA.w; cZone = 3; }
+        if (vClothB.x > cW) { cW = vClothB.x; cZone = 4; } if (vClothB.y > cW) { cW = vClothB.y; cZone = 5; }
+        if (vClothB.z > cW) { cW = vClothB.z; cZone = 6; } if (vClothB.w > cW) { cW = vClothB.w; cZone = 7; }
+        if (vClothC.x > cW) { cW = vClothC.x; cZone = 8; }
+        float cMask = 0.0; vec4 cMat = vec4(0.8, 0.0, 0.0, 0.0); vec3 cGlow = vec3(0.0);
+        diffuseColor.rgb *= uSkinTint;
+        if (cZone >= 0) {
+          vec4 cG = uGarb[cZone]; cMat = uGarbMat[cZone]; cMask = cG.a;
+          vec2 cUv = vec2(vMapUv.x + vMapUv.y, vMapUv.x - vMapUv.y);
+          if (cMat.z > 0.5 && cMat.z < 1.5) { vec2 f = abs(fract(cUv * 95.0) - 0.5); cMask *= step(0.36, max(f.x, f.y)); }
+          else if (cMat.z > 1.5 && cMat.z < 2.5) { vec2 f = abs(fract(cUv * 60.0) - 0.5); float d = length(f); cMask *= 0.5 + 0.5 * step(0.3, d) * step(d, 0.48) + 0.25 * step(0.44, max(f.x, f.y)); cMask = min(cMask, 1.0) * cG.a; }
+          else if (cMat.z > 2.5) { vec2 f = abs(fract(cUv * 40.0) - 0.5); cGlow = cG.rgb * (0.25 + 0.9 * step(0.44, max(f.x, f.y))) * cMask; }
+          float cLum = dot(diffuseColor.rgb, vec3(0.3333));
+          diffuseColor.rgb = mix(diffuseColor.rgb, cG.rgb * (0.78 + cLum * 0.6), cMask);
+        }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, cMask * cMat.w));')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, cMat.x, cMask);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, cMat.y, cMask);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += cGlow;');
   };
-  m.customProgramCacheKey = () => 'nova-cloth';
+  m.customProgramCacheKey = () => 'nova-garb';
   return m;
 }
 
-const V = new THREE.Vector3();
+const V = new THREE.Vector3(), C = new THREE.Color();
 
 export class Human {
-  constructor(scene, look = LOOKS[0], { scale = 1, shadows = true, detail = true, sex, hair } = {}) {
-    const A = HumanAssets, s = sex || look.sex || 'm', body = A.bodies[detail ? s : s + '_lod'];
+  constructor(scene, look, { scale = 1, shadows = true, detail = true, sex } = {}) {
+    const A = HumanAssets; look = normalizeLook(sex ? { ...look, sex } : look);
+    const s = look.sex, body = A.bodies[detail ? s : s + '_lod'];
+    this.sex = s; this.shadows = shadows; this.baseScale = scale; this.bodyHeight = body.height;
     this.root = new THREE.Group();
     this.model = cloneSkinned(body.scene);
-    this.unit = HEIGHT[s] * scale / body.height;                    // mètres par unité du modèle
-    this.model.scale.setScalar(this.unit); this.model.rotation.y = Math.PI;   // le modèle regarde +Z, le jeu avance vers -Z
+    this.model.rotation.y = Math.PI;                                // le modèle regarde +Z, le jeu avance vers -Z
     this.root.add(this.model); this.head = this.model;      // vue subjective : le corps entier est masqué
-    this.bones = {};
+    this.bones = {}; this.hairMats = [];
     this.model.traverse((o) => {
       if (o.isBone) this.bones[o.name] = o;
       if (!o.isSkinnedMesh) return;
       o.castShadow = shadows; o.receiveShadow = false;
-      if (o.userData.body || /Superhero|Retopology/.test(o.name)) {
-        const light = new THREE.Color(look.skin).getHSL({}).l > 0.6;
-        o.material = clothMaterial(o.material, look, light ? A.skins[s] : null);
-      } else if (/Hair/.test(o.material.name)) { o.material = o.material.clone(); o.material.color.set(look.hair).multiplyScalar(1.6); }
+      if (o.userData.body || /Superhero|Retopology/.test(o.name)) { o.material = clothMaterial(o.material); this.skinMat = o.material; this.baseMap = o.material.map; }
+      else if (/Hair/.test(o.material.name)) { o.material = o.material.clone(); this.hairMats.push(o.material); }
     });
-    // coiffure : pièce indépendante accrochée à l'os de la tête
-    const list = HAIRS[s], hname = hair || list[(look.hairStyle ?? LOOKS.indexOf(look) + 6) % list.length], src = A.hairs[hname];
-    if (src && this.bones.Head) {
-      const h = src.clone(true);
-      h.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.set(look.hair).multiplyScalar(1.8); o.castShadow = shadows; } });
-      this.model.add(h); this.root.updateMatrixWorld(true); this.bones.Head.attach(h); this.hair = h;
-    }
     this.mixer = new THREE.AnimationMixer(this.model);
     this.actions = {};
     for (const n in A.clips) this.actions[n] = this.mixer.clipAction(A.clips[n]);
     for (const n of ['Sitting_Enter', 'Sitting_Exit', 'Interact', 'Jump_Start', 'Jump_Land', 'PickUp_Table']) { const a = this.actions[n]; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     this.current = null; this.once = null; this.wasSeated = false; this.stepped = false; this.sitY = 0; this.lastPhase = 0;
     this.mixer.addEventListener('finished', (e) => { if (this.once && e.action === this.actions[this.once]) this.once = null; });
+    this.applyLook(look);
     this.play('Idle_Loop', 0); this.mixer.update(Math.random() * 2);
     scene.add(this.root);
+  }
+
+  /** Applique une apparence (teint, taille, coiffure, tenue). Tout sauf le sexe se change à chaud ; renvoie false s'il faut recréer le corps. */
+  applyLook(raw) {
+    const A = HumanAssets, look = normalizeLook(raw);
+    if (look.sex !== this.sex) return false;
+    this.look = look;
+    this.unit = HEIGHT[this.sex] * this.baseScale * look.height / this.bodyHeight;
+    this.model.scale.set(this.unit * look.build, this.unit, this.unit * look.build);
+    const [tint, light] = SKIN_TINT[look.skin];
+    this.skinMat.map = light && A.skins[this.sex] ? A.skins[this.sex] : this.baseMap;
+    const u = this.skinMat.userData.cloth; u.uSkinTint.value.set(tint);
+    coverage(look).forEach((p, i) => {
+      if (!p) { u.uGarb.value[i].set(0, 0, 0, 0); return; }
+      C.set(p.color); u.uGarb.value[i].set(C.r, C.g, C.b, 1); u.uGarbMat.value[i].fromArray(MATERIALS[p.mat].v);
+    });
+    for (const m of this.hairMats) m.color.set(look.hairColor).multiplyScalar(1.6);
+    if (!this.headBind && this.bones.Head) {                         // pose de référence de la tête, capturée avant toute animation
+      this.model.updateMatrixWorld(true);
+      this.headBind = this.bones.Head.matrixWorld.clone().premultiply(this.model.matrixWorld.clone().invert());
+    }
+    if (this.hairName !== look.hair) {                               // coiffure : pièce indépendante accrochée à l'os de la tête
+      if (this.hair) { this.hair.removeFromParent(); this.hair = null; }
+      const src = A.hairs[look.hair], head = this.bones.Head;
+      if (src && head) {
+        const h = src.clone(true);
+        h.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.castShadow = this.shadows; } });
+        h.applyMatrix4(this.headBind.clone().invert()); head.add(h); this.hair = h;
+      }
+      this.hairName = look.hair;
+    }
+    this.hair?.traverse((o) => { if (o.isMesh) o.material.color.set(look.hairColor).multiplyScalar(1.8); });
+    return true;
   }
 
   setFirstPerson(on) { this.model.visible = !on; }

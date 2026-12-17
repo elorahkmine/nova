@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Character, LOOKS } from '../character/Character.js';
-import { makeCharacter } from '../character/Human.js';
+import { makeCharacter, HumanAssets } from '../character/Human.js';
+import { randomLook } from '../character/Wardrobe.js';
 
 // Habitants. Trois niveaux de simulation selon la distance au joueur :
 //   proche  (< 45 m)  : déplacement + animation complète à chaque frame
@@ -14,7 +15,7 @@ export class NpcManager {
   constructor(scene, world, profile) {
     this.world = world; this.npcs = []; this.frame = 0;
     const r = seeded(4242), shadows = profile.shadows;
-    const make = (i) => makeCharacter(scene, LOOKS[i % LOOKS.length], { scale: 0.94 + r() * 0.12, bulk: 0.9 + r() * 0.25, shadows, detail: false, sex: i % 2 ? 'f' : 'm' });
+    const make = (i) => makeCharacter(scene, HumanAssets.ready ? randomLook(r, i % 2 ? 'f' : 'm') : LOOKS[i % LOOKS.length], { scale: 1, bulk: 0.9 + r() * 0.25, shadows, detail: false });
     // promeneurs
     for (let i = 0; i < profile.npcs; i++) {
       const loop = world.sidewalkLoops[(i * 4 + 1) % world.sidewalkLoops.length], seg = Math.floor(r() * 4), dir = r() < 0.5 ? 1 : -1;

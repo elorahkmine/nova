@@ -124,3 +124,12 @@ Le combat (docs/COMBAT-SPEC.md) arrivera dans `src/combat/` et s'appuiera sur `i
 | `vendor/addons/` | Modules officiels three.js r170 : chargeur glTF, post-traitement (halo lumineux). |
 | `Textures.js` | Chaussée mouillée (flaques issues d'un relief), `relief()` : normales et brillance des façades. |
 | `SaveManager.js` | `exportCode` / `importCode` : transfert de sauvegarde par code texte. |
+
+## Ajouts de la version 0.4.0
+
+| Élément | Rôle |
+|---|---|
+| `src/character/Wardrobe.js` | Données pures : emplacements (haut, bas, collants, chaussures, gants), coupes, matières, palettes, format du « look », `normalizeLook()` (compatibilité des anciennes sauvegardes), tenues aléatoires des passants. |
+| `Human.js` | Vêtements rendus par zones du corps (poids du squelette) : coupe = zones couvertes, matière = brillance / motif (résille, dentelle, fibre lumineuse). `applyLook()` change tout à chaud ; seul le changement de silhouette recrée le corps. Le modèle garde toujours ses sous-vêtements de base. |
+| `src/ui/WardrobeUI.js` | Écran Personnage & garde-robe (aperçu 3D tournant, vues corps / visage, tenues enregistrées, liste des personnages). Ne connaît pas le rendu : passe par une petite API fournie par `main.js`. |
+| `SaveManager.js` | `list`, `create`, `remove` : un enregistrement par personnage ; le personnage actif est mémorisé dans `localStorage["nova.slot"]`. Champs ajoutés au schéma 1 (facultatifs) : `name`, `look`, `outfits`. |

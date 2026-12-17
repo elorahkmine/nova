@@ -2,7 +2,7 @@
 
 RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Projet indépendant.
 
-- Version : 0.3.0 (personnages humains animés, halo lumineux, chaussée mouillée, façades en relief, transfert de sauvegarde)
+- Version : 0.4.0 (garde-robe par pièces, apparence, tenues enregistrées, plusieurs personnages)
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)
 
@@ -25,6 +25,7 @@ NOVA_URL=https://elorahkmine.github.io/nova/ node tests/phase1.test.js   # véri
 python3 -m http.server 8080      # puis http://localhost:8080
 node tests/phase1.test.js        # contrôleur, caméras, tactile, sauvegarde
 node tests/phase2.test.js        # quartier, jour/nuit, bar, sièges, voiture, audio, compatibilité des sauvegardes
+node tests/phase3.test.js        # garde-robe, apparence, tenues, plusieurs personnages
 ```
 
 Three.js (licence MIT) est embarqué dans `vendor/`.

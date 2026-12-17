@@ -9,6 +9,8 @@ import { Sky } from './world/Sky.js';
 import { Weather } from './world/Weather.js';
 import { Character } from './character/Character.js';
 import { HumanAssets, makeCharacter } from './character/Human.js';
+import { normalizeLook } from './character/Wardrobe.js';
+import { WardrobeUI } from './ui/WardrobeUI.js';
 import { PlayerController } from './player/PlayerController.js';
 import { CameraRig } from './camera/CameraRig.js';
 import { InputManager } from './input/InputManager.js';
@@ -20,7 +22,9 @@ import { UIManager } from './ui/UIManager.js';
 
 // Assemblage des modules. Aucun module ne dépend de main.js : ils communiquent par leurs
 // interfaces publiques et par le bus d'événements.
-const SLOT = 'slot-1';
+const SLOT_KEY = 'nova.slot';
+let SLOT = 'slot-1';
+try { SLOT = localStorage.getItem(SLOT_KEY) || 'slot-1'; } catch { /* stockage indisponible */ }
 const START_CLOCK = 21 * 60;           // minutes de jeu au premier lancement
 const CLOCK_RATE = 0.5;                // minutes de jeu par seconde (une journée = 48 min réelles)
 
@@ -40,7 +44,7 @@ async function boot() {
   const weather = new Weather(gfx.scene, profile);
   ui.progress(0.8, 'Personnages');
   await HumanAssets.load(profile).catch((e) => console.warn('[Human] ressources indisponibles, modèle simple utilisé', e));
-  const character = makeCharacter(gfx.scene, undefined, { shadows: profile.shadows });
+  let character = makeCharacter(gfx.scene, undefined, { shadows: profile.shadows });
   const player = new PlayerController(world, character);
   const rig = new CameraRig(gfx.camera, settings);
   const input = new InputManager();
@@ -85,9 +89,46 @@ async function boot() {
     if (typeof rec.clock === 'number') clock = rec.clock;
     if (rec.vehicle) { car.pos.set(rec.vehicle.x, 0, rec.vehicle.z); car.yaw = rec.vehicle.yaw; car.sync(); car.park(); }
   }
+  // --- apparence, tenues et personnages (chaque personnage = une sauvegarde indépendante) ---
+  let look = normalizeLook(rec?.look), outfits = Array.isArray(rec?.outfits) ? rec.outfits.slice(0, 8) : [], charName = rec?.name || 'Personnage';
+  const setLook = (l) => {
+    look = normalizeLook(l);
+    if (character.applyLook && character.applyLook(look)) return;
+    if (!HumanAssets.ready) return;
+    const old = character;                                         // changement de silhouette : on remplace le corps, pas le joueur
+    character = makeCharacter(gfx.scene, look, { shadows: profile.shadows });
+    character.root.position.copy(old.root.position); character.root.rotation.y = old.root.rotation.y;
+    gfx.scene.remove(old.root); player.character = character;
+  };
+  setLook(look);
+  const show = { yaw: 0, camYaw: 0, view: 'corps' };
+  const showLight = new THREE.PointLight(0xfff0e0, 14, 7, 1.6); showLight.visible = false; gfx.scene.add(showLight);   // éclairage de cabine d'essayage
+  const wardrobe = new WardrobeUI({
+    getLook: () => look, setLook: (l) => { setLook(l); save(); },
+    getOutfits: () => outfits, setOutfits: (o) => { outfits = o.slice(0, 8); save(); },
+    getName: () => charName, setName: (n) => { charName = n; save(); },
+    get activeId() { return SLOT; },
+    listCharacters: async () => { await save(); return saves.list(); },
+    switchTo: async (id) => { await save(); try { localStorage.setItem(SLOT_KEY, id); } catch { return; } location.reload(); },
+    create: async (sex) => {
+      await save();
+      const id = 'slot-' + Date.now().toString(36), n = (await saves.list()).length + 1;
+      const s = world.spawn;
+      await saves.create(id, { name: 'Personnage ' + n, look: normalizeLook({ parts: {}, sex }), outfits: [], position: { x: s.x, y: s.y, z: s.z }, yaw: 0, camYaw: 0, cameraMode: 'third', clock });
+      try { localStorage.setItem(SLOT_KEY, id); } catch { return; }
+      location.reload();
+    },
+    remove: (id) => (id === SLOT ? Promise.resolve() : saves.remove(id)),
+    onOpen: () => { if (player.seated) player.stand(); input.enabled = false; input.reset(); document.exitPointerLock?.(); show.camYaw = rig.yaw; show.yaw = rig.yaw + Math.PI; show.view = 'corps'; showLight.visible = true; document.getElementById('hud').classList.add('showcase'); },
+    onClose: () => { showLight.visible = false; input.enabled = true; player.yaw = show.yaw; document.getElementById('hud').classList.remove('showcase'); save(); },
+    rotate: (d) => { show.yaw += d; }, setView: (v) => { show.view = v; },
+  });
+  const openWardrobe = (tab) => { if (driving) { ui.hint('Descendez du véhicule pour changer de tenue', 3000); return; } wardrobe.show(tab); };
+  document.getElementById('btn-wardrobe').addEventListener('click', () => (wardrobe.open ? wardrobe.hide() : openWardrobe()));
+
   const snapshot = () => {
     const p = driving ? driving.exitSpot() : player.pos;            // au volant : on enregistre la position à pied équivalente
-    return { position: { x: p.x, y: p.y, z: p.z }, yaw: player.yaw, camYaw: rig.yaw, cameraMode: rig.mode, clock,
+    return { name: charName, look, outfits, position: { x: p.x, y: p.y, z: p.z }, yaw: player.yaw, camYaw: rig.yaw, cameraMode: rig.mode, clock,
       vehicle: { x: car.pos.x, z: car.pos.z, yaw: car.yaw } };
   };
   const save = () => saves.save(SLOT, snapshot()).catch((e) => console.warn('[Save]', e));
@@ -117,7 +158,17 @@ async function boot() {
     input.update();
     const act = input.consumeAct();
     let focus;
-    if (driving) {
+    if (wardrobe.open) {                                             // vestiaire : le jeu continue autour, le personnage pose
+      character.root.position.copy(player.pos); character.root.rotation.y = show.yaw;
+      character.setFirstPerson(false); character.update(dt, { speed: 0, onGround: true });
+      input.consumeJump(); input.consumeCrouch(); input.consumeLook(); ui.action(null);
+      const cam = gfx.camera, face = show.view === 'visage', d = face ? 0.85 : 2.35, h = face ? (look.sex === 'f' ? 1.69 : 1.8) * look.height * 0.925 : 0.98;
+      const sy = Math.sin(show.camYaw), cy = Math.cos(show.camYaw), off = d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect * 0.5;
+      tmp.set(player.pos.x + sy * d + cy * off, player.pos.y + h, player.pos.z + cy * d - sy * off);
+      cam.position.lerp(tmp, Math.min(1, dt * 8)); cam.rotation.set(-0.03, show.camYaw, 0, 'YXZ');
+      showLight.position.set(player.pos.x + sy * 1.6 - cy * 0.8, player.pos.y + 2.1, player.pos.z + cy * 1.6 + sy * 0.8);
+      focus = player.pos;
+    } else if (driving) {
       const dyaw = driving.update(dt, input);
       rig.yaw += dyaw;                                               // la caméra suit le cap de la voiture
       if (driving.impact) audio.bump();
@@ -179,7 +230,7 @@ async function boot() {
   };
 
   // crochet de test / débogage
-  window.NOVA = { version: VERSION, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions,
+  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions,
     get driving() { return driving; }, get clock() { return clock; }, set clock(v) { clock = v; } };
 
   ui.progress(1, 'Prêt');
