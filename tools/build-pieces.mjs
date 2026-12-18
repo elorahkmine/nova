@@ -210,6 +210,15 @@ for (const [dir, id, kind] of PIECES) {
     if (tuck.length) put('pt:' + id, new Uint16Array(tuck));
     if (!p.alpha) for (const v of tuck) if ([...NEI[v]].every((q) => in1[q] && [...NEI[q]].every((z) => in1[z]))) delSet.add(v);
   }
+  // chaussures : la peau couverte que l'auteur n'a pas retirée (bord de l'ouverture, cou-de-pied) est rentrée elle aussi : rien ne traverse le cuir en mouvement
+  if (kind === 'shoes') {
+    const tris = []; for (const f of obj.faces) for (let i = 1; i + 1 < f.length; i++) tris.push(f[0][0], f[i][0], f[i + 1][0]);
+    const cf = coveredBy(POS.f, NRM.f, fitPiece(POS.f, clo), tris, 0.35), cm = coveredBy(POS.m, NRM.m, fitPiece(POS.m, clo), tris, 0.35);
+    // un triangle disparaît dès qu'un de ses sommets est retiré : le rang de bordure reste donc en place (et rentré), sinon un trou s'ouvre au-dessus du bord
+    const border = [...delSet].filter((v) => [...NEI[v]].some((q) => !delSet.has(q))); for (const v of border) delSet.delete(v);
+    const tk = new Set(border); for (let v = 0; v < NBODY; v++) if (cf[v] && cm[v] && !delSet.has(v)) tk.add(v);
+    if (tk.size) put('pt:' + id, new Uint16Array([...tk])); p.tucked = tk.size;
+  }
   const del = [...delSet]; if (del.length) put('pd:' + id, new Uint16Array(del));
   console.log(kind.padEnd(7), id.padEnd(16), 'sommets', String(pv.length).padStart(5), '| triangles', String(pi.length / 3).padStart(5), '| allégé', String(lodTris).padStart(5), '| masqués', String(del.length).padStart(5), p.tex ? '' : '| sans texture');
 }
@@ -225,11 +234,12 @@ for (const s of SKINS) {
   const S = 1024, g = (n) => sharp(path.join(MP, 'textures', 'mpfb_' + n + '.jpg')).resize(S, S).greyscale().raw().toBuffer();
   const ms = await Promise.all((s.endsWith('female') ? ['aureolae', 'genitals', 'crotch'] : ['genitals', 'crotch']).map(g)), m0 = Buffer.alloc(S * S);
   for (let i = 0; i < S * S; i++) { let v = 0; for (const b of ms) if (b[i] > v) v = b[i]; m0[i] = v > 40 ? 255 : 0; }
-  const mask = await sharp(m0, { raw: { width: S, height: S, channels: 1 } }).blur(9).linear(2.4, 0).raw().toBuffer();   // élargi puis adouci
+  const mask = await sharp(m0, { raw: { width: S, height: S, channels: 1 } }).blur(9).linear(2.4, 0).extractChannel(0).raw().toBuffer();   // élargi puis adouci
+  if (mask.length !== S * S) throw new Error('masque de peau : un seul canal attendu');
   const base = await sharp(src).resize(S, S).removeAlpha().raw().toBuffer(), avg = st.channels.slice(0, 3).map((c) => c.mean), hole = Buffer.from(base);
   for (let i = 0; i < S * S; i++) if (mask[i] > 20) { hole[i * 3] = avg[0]; hole[i * 3 + 1] = avg[1]; hole[i * 3 + 2] = avg[2]; }
   // couleur de remplissage : la peau environnante, très floutée (les zones à effacer n'y contribuent pas)
-  const wsum = await sharp(Buffer.from(mask.map((v) => v > 20 ? 0 : 255)), { raw: { width: S, height: S, channels: 1 } }).blur(28).raw().toBuffer();
+  const wsum = await sharp(Buffer.from(mask.map((v) => v > 20 ? 0 : 255)), { raw: { width: S, height: S, channels: 1 } }).blur(28).extractChannel(0).raw().toBuffer();
   const blur = await sharp(Buffer.from(hole.map((v, i) => mask[(i / 3) | 0] > 20 ? 0 : v)), { raw: { width: S, height: S, channels: 3 } }).blur(28).raw().toBuffer();
   for (let i = 0; i < S * S; i++) { const a = Math.min(1, mask[i] / 255); if (a <= 0) continue; const w = wsum[i] / 255; for (let k = 0; k < 3; k++) { const fill = w > 0.04 ? Math.min(255, blur[i * 3 + k] / w) : avg[k]; base[i * 3 + k] = base[i * 3 + k] * (1 - a) + fill * a; } }
   await sharp(base, { raw: { width: S, height: S, channels: 3 } }).webp({ quality: 84, effort: 6 }).toFile(path.join(TEX, id + '.webp')); texBytes += fs.statSync(path.join(TEX, id + '.webp')).size;

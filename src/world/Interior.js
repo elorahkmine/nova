@@ -86,7 +86,7 @@ export function buildBar(world, lot) {
     neon(len + 0.6, 0.04, 0.04, sx, G + 0.03, zw - s * 1.12, RED);
     const yaw = s > 0 ? 0 : Math.PI;
     for (const o of [-1.7, 0, 1.7]) {
-      if (s > 0 && o === 1.7) npcSeats.push({ type: 'sit', pos: new THREE.Vector3(sx + o, G + 0.42, zw - s * 0.7), yaw });
+      if (s > 0 && o === 1.7) npcSeats.push({ type: 'sit', pos: new THREE.Vector3(sx + o - Math.sin(yaw) * 0.3, G + 0.42, zw - s * 0.7 - Math.cos(yaw) * 0.3), yaw });   // la racine (les pieds) est devant l'assise
       else world.seat(sx + o, G + 0.42, zw - s * 0.7, yaw);
     }
     b('metal', 2.2, 0.4, 0.95, sx, G, zw - s * 2.1, { solid: true, color: 0x6a3038 });

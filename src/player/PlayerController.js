@@ -11,6 +11,7 @@ function angleLerp(a, b, t) {
   return a + d * t;
 }
 
+const SEAT_FEET = 0.3, SEAT_OUT = 0.66;   // assis, les pieds sont 30 cm devant le centre de l'assise ; debout, 66 cm
 export class PlayerController {
   constructor(world, character) {
     this.world = world;
@@ -29,14 +30,33 @@ export class PlayerController {
   get eye() { return this.seat ? 0.8 : (this.crouch ? 1.0 : 1.62); }
   get seated() { return !!this.seat; }
 
-  sit(seat) { this.leaving = 0; this.seat = seat; this.crouch = false; this.vel.set(0, 0, 0); this.pos.copy(seat.pos); this.yaw = seat.yaw; this.onGround = true; this.speed = 0; }
-  /** Se lever avec l'animation (si le personnage en a une), puis faire un pas devant le siège. */
-  rise() { if (!this.seat || this.leaving > 0) return; if (this.character.standUp) this.leaving = this.character.standUp(); else this.stand(); }
+  /** S'asseoir : les pieds se posent devant l'assise (l'animation recule le bassin jusqu'au siège) ; l'approche est fondue, sans saut de position. */
+  sit(seat) {
+    const near = Math.hypot(this.pos.x - seat.pos.x, this.pos.z - seat.pos.z) < 3;
+    this.seatFrom = near ? { x: this.pos.x, z: this.pos.z, yaw: this.yaw } : null; this.seatIn = near ? 0 : 1;
+    this.leaving = 0; this.leaveT = 0; this.seat = seat; this.crouch = false; this.vel.set(0, 0, 0);
+    // hauteur de l'assise au-dessus du sol, mesurée là où le personnage se tiendra debout
+    this.pos.set(seat.pos.x - Math.sin(seat.yaw) * SEAT_OUT, seat.pos.y - 0.25, seat.pos.z - Math.cos(seat.yaw) * SEAT_OUT);
+    const h = seat.pos.y - this.groundHeight(); this.seatH = h > 0.25 && h < 1.3 ? h : 0.43;
+    this.yaw = seat.yaw; this.onGround = true; this.speed = 0; this.seatAt();
+  }
+  /** Position de la racine (les pieds) pendant l'assise : devant le siège, un peu plus loin à mesure que le personnage se relève. */
+  seatAt() {
+    const s = this.seat, ease = (k) => k * k * (3 - 2 * k), out = this.leaving > 0 && this.leaveT > 0 ? ease(1 - this.leaving / this.leaveT) : 0;
+    const d = SEAT_FEET + (SEAT_OUT - SEAT_FEET) * out; let x = s.pos.x - Math.sin(s.yaw) * d, z = s.pos.z - Math.cos(s.yaw) * d, yaw = s.yaw;
+    if (this.seatIn < 1 && this.seatFrom) {
+      const k = ease(this.seatIn), f = this.seatFrom; let dy = (f.yaw - yaw) % (Math.PI * 2); if (dy > Math.PI) dy -= Math.PI * 2; if (dy < -Math.PI) dy += Math.PI * 2;
+      x = f.x + (x - f.x) * k; z = f.z + (z - f.z) * k; yaw += dy * (1 - k);
+    }
+    this.pos.set(x, s.pos.y, z); this.yaw = yaw;
+  }
+  /** Se lever avec l'animation (si le personnage en a une) : le personnage finit debout devant le siège, au sol. */
+  rise() { if (!this.seat || this.leaving > 0) return; if (this.character.standUp) this.leaving = this.leaveT = this.character.standUp(); else this.stand(); }
   stand() {
-    this.leaving = 0;
-    if (!this.seat) return;
-    const y = this.seat.yaw; this.pos.x -= Math.sin(y) * 0.75; this.pos.z -= Math.cos(y) * 0.75;   // un pas devant le siège
-    this.seat = null; this.collide();
+    if (!this.seat) { this.leaving = 0; return; }
+    const s = this.seat; this.leaving = 0; this.seatIn = 1;
+    this.pos.set(s.pos.x - Math.sin(s.yaw) * SEAT_OUT, s.pos.y - (this.seatH || 0.43), s.pos.z - Math.cos(s.yaw) * SEAT_OUT); this.yaw = s.yaw;
+    this.seat = null; this.vel.set(0, 0, 0); this.onGround = true; this.collide();
   }
 
   teleport(p, yaw = 0) { this.seat = null; this.pos.copy(p); this.vel.set(0, 0, 0); this.yaw = yaw; }
@@ -47,7 +67,7 @@ export class PlayerController {
       const up = input.consumeJump() || Math.hypot(input.move.x, input.move.y) > 0.6; input.consumeCrouch();
       if (this.leaving > 0) { this.leaving -= dt; if (this.leaving <= 0) this.stand(); }
       else if (up) this.rise();
-      if (this.seat) { this.character.root.position.copy(this.pos); this.character.root.rotation.y = this.yaw; this.character.update(dt, this); return; }
+      if (this.seat) { if (this.seatIn < 1) this.seatIn = Math.min(1, this.seatIn + dt / 0.45); this.seatAt(); this.character.root.position.copy(this.pos); this.character.root.rotation.y = this.yaw; this.character.update(dt, this); return; }
     }
     // direction voulue dans le repère de la caméra (avant = -Z à yaw 0)
     const sx = Math.sin(camYaw), cx = Math.cos(camYaw);

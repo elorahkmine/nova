@@ -13,7 +13,9 @@ import { morphWeights } from './Morphs.js';
 
 const DIR = new URL('../../assets/mh/', import.meta.url).href;
 // corrections de posture (radians) : resserrement des jambes et des bras au repos et à la marche, supplément pour la silhouette féminine
-export const POSE = { leg: 0.09, legF: 0.03, arm: 0.16, armF: 0.04, walkLeg: 0.03, walkLegF: 0.02, walkArm: 0.08 };
+export const TRUNK = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'thigh_l', 'thigh_r'], GIRTH_N = 16, HAND_GAP = 0.05;   // la main (demi-épaisseur comprise) reste à 5 cm du gabarit
+const SOLE_BONES = ['foot_l', 'ball_l', 'foot_r', 'ball_r'], SOLE_TIPS = ['ball_l', 'ball_r'];
+const POSE = { leg: 0.09, legF: 0.03, arm: 0.16, armF: 0.04, walkLeg: 0.03, walkLegF: 0.02, walkArm: 0.08 };
 // vitesses de déplacement (m/s) pour lesquelles chaque cycle a été animé
 const GAITS = [['Walk_Loop', 1.45], ['Jog_Fwd_Loop', 3.3], ['Sprint_Loop', 6.4]];
 // zone du corps pilotée par chaque os (ordre de ZONES) ; 9 = tête et cou, jamais couverts
@@ -224,7 +226,7 @@ function skinMaterial() {
   return m;
 }
 
-const V = new THREE.Vector3(), C = new THREE.Color(), C2 = new THREE.Color();
+const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), C = new THREE.Color(), C2 = new THREE.Color();
 const TUCK = 0.007; let TK = null;
 let P = null, NS = null, J = null, PP = new Float32Array(0), PN = new Float32Array(0);   // tampons de travail partagés (un seul personnage est remodelé à la fois)
 
@@ -390,13 +392,32 @@ export class Human {
     for (const slot of SLOTS) if (this.parts[slot]) this.fit(this.parts[slot]);
     // sous la lingerie, la peau est rentrée de quelques millimètres : elle ne traverse pas le tissu, même sur une morphologie marquée
     if (!TK) TK = new Uint8Array(N); let tucked = false;
-    for (const slot of ['bra', 'panty', 'belt']) { const tk = this.parts[slot]?.pc.tuck; if (tk) { if (!tucked) { TK.fill(0); tucked = true; } for (const i of tk) TK[i] = 1; } }
+    for (const slot of ['bra', 'panty', 'belt', 'shoes']) { const tk = this.parts[slot]?.pc.tuck; if (tk) { if (!tucked) { TK.fill(0); tucked = true; } for (const i of tk) TK[i] = 1; } }
     if (tucked) for (let r = 0, n = D.R; r < n; r++) if (TK[weld[r]]) { const o = r * 3; pa[o] -= na[o] * TUCK; pa[o + 1] -= na[o + 1] * TUCK; pa[o + 2] -= na[o + 2] * TUCK; }
     // semelles : le point le plus bas (pied nu ou chaussure) repose sur le sol
     let low = Infinity;
     if (this.parts.shoes) { const a = this.parts.shoes.mesh.geometry.attributes.position.array; for (let i = 1; i < a.length; i += 3) if (a[i] < low) low = a[i]; }
     else for (const i of D.footVerts) if (P[i * 3 + 1] < low) low = P[i * 3 + 1];
     this.lift = Number.isFinite(low) ? -low : 0;
+    // points d'appui : sous chaque os du pied, les sommets les plus bas (talon, plante, pointe) suivront l'animation
+    const sm = this.parts.shoes ? this.parts.shoes.mesh : this.mesh, sp = sm.geometry.attributes.position.array, si = sm.geometry.attributes.skinIndex.array, sw = sm.geometry.attributes.skinWeight.array;
+    this.soles = [];
+    for (const n of SOLE_BONES) {
+      const b = D.bi[n], own = []; let z0 = Infinity, z1 = -Infinity;
+      for (let v = 0, c = sp.length / 3; v < c; v++) { let w = 0, t = 0; for (let k = 0; k < 4; k++) { t += sw[v * 4 + k]; if (si[v * 4 + k] === b) w += sw[v * 4 + k]; } if (w * 2 > t) { own.push(v); const z = sp[v * 3 + 2]; if (z < z0) z0 = z; if (z > z1) z1 = z; } }
+      const best = [-1, -1, -1];
+      for (const v of own) { const k = Math.min(2, Math.floor((sp[v * 3 + 2] - z0) / (z1 - z0 + 1e-6) * 3)); if (best[k] < 0 || sp[v * 3 + 1] < sp[best[k] * 3 + 1]) best[k] = v; }
+      for (const v of best) if (v >= 0) this.soles.push({ bone: bones[b], x: sp[v * 3] - J[b * 3], y: sp[v * 3 + 1] - J[b * 3 + 1], z: sp[v * 3 + 2] - J[b * 3 + 2] });
+    }
+    // gabarit du tronc : demi-largeur du bassin, des cuisses et du buste par tranche de hauteur (les mains ne doivent jamais y entrer)
+    const ba = this.mesh.geometry.attributes, bp = ba.position.array, bsi = ba.skinIndex.array, bsw = ba.skinWeight.array, trunk = TRUNK.map((n) => D.bi[n]);
+    this.girth = new Float32Array(GIRTH_N); this.girthY = 0.4 * this.hipY; this.girthD = 1.1 * this.hipY / GIRTH_N;
+    for (let v = 0, c = bp.length / 3; v < c; v++) {
+      let m = 0; for (let k = 1; k < 4; k++) if (bsw[v * 4 + k] > bsw[v * 4 + m]) m = k;
+      if (!trunk.includes(bsi[v * 4 + m])) continue;
+      const k = Math.floor((bp[v * 3 + 1] - this.girthY) / this.girthD), x = Math.abs(bp[v * 3]); if (k >= 0 && k < GIRTH_N && x > this.girth[k]) this.girth[k] = x;
+    }
+    this.footY = NaN;                                                // repart de la hauteur de repos à la prochaine image
   }
 
   /** Pose une pièce sur le corps courant : chaque sommet suit ses trois sommets d'attache. */
@@ -429,15 +450,17 @@ export class Human {
 
   setFirstPerson(on) { this.model.visible = !on; }
 
-  play(name, fade = 0.22) {
+  play(name, fade = 0.22, from = this.current) {
     if (this.current === name) return;
-    const next = this.actions[name], prev = this.actions[this.current];
+    const next = this.actions[name], prev = this.actions[from];
     next.reset(); next.enabled = true; next.setEffectiveWeight(1); next.play();
-    if (prev) prev.crossFadeTo(next, fade, false);
+    if (prev && prev !== next) prev.crossFadeTo(next, fade, false);
+    // aucune autre animation ne doit rester mélangée : une boucle oubliée à plein poids déforme toutes les poses suivantes
+    for (const n in this.actions) { const a = this.actions[n]; if (a !== next && a !== prev && a.isRunning() && a.getEffectiveWeight() > 0) a.fadeOut(fade); }
     this.current = name;
   }
   /** Joue une animation ponctuelle (interaction, s'asseoir…) et renvoie sa durée en secondes. */
-  gesture(name) { if (!this.actions[name]) return 0; this.once = name; this.current = null; this.play(name, 0.15); return this.actions[name].getClip().duration; }
+  gesture(name) { if (!this.actions[name]) return 0; this.once = name; const from = this.current; this.current = null; this.play(name, 0.15, from); return this.actions[name].getClip().duration; }
   /** Se relever : renvoie la durée pendant laquelle le personnage doit rester sur le siège. */
   standUp() { return this.gesture('Sitting_Exit') * 0.8; }
 
@@ -472,10 +495,19 @@ export class Human {
     let want = 0;
     if (seated) {
       this.root.updateMatrixWorld(true);
-      const py = pelvis.getWorldPosition(V).y - this.root.position.y - this.sitY;   // hauteur du bassin sans correction
+      const py = pelvis.getWorldPosition(V).y - this.root.position.y - this.model.position.y;   // hauteur du bassin sans correction
       want = 0.12 - py;
-    }
-    this.sitY += (want - this.sitY) * Math.min(1, dt * 7); this.model.position.y = this.sitY + (seated ? 0 : this.lift * this.unit);
+      // les semelles ne passent jamais sous le sol : debout devant le siège (il s'assoit, il se relève), ce sont elles qui portent le personnage
+      if (!s.driving && this.soles.length) {
+        for (const n of SOLE_TIPS) this.bones[n].updateWorldMatrix(true, false);
+        let lo = Infinity; for (const p of this.soles) { const e = p.bone.matrixWorld.elements, y = e[1] * p.x + e[5] * p.y + e[9] * p.z + e[13]; if (y < lo) lo = y; }
+        const floor = -(s.seatH || 0.43) - (lo - this.root.position.y - this.model.position.y); if (floor > want) want = floor;
+      }
+      if (!this.sat) this.sitY = want;                               // première image assise : pas de glissement depuis la position debout
+    } else if (this.sat) { this.sitY = 0; this.footY = NaN; }
+    this.sat = seated;
+    this.sitY += (want - this.sitY) * Math.min(1, dt * 20); if (!Number.isFinite(this.footY)) { this.footY = this.lift * this.unit; this.footSnap = true; }
+    this.model.position.y = this.sitY + (seated ? 0 : this.footY);
     // posture : au repos, jambes resserrées et bras le long du corps (l'animation d'origine campe le personnage jambes écartées)
     const rest = !this.once && !seated && !moving && s.onGround && !s.crouch ? 1 : 0, walk = moving && !s.crouch && s.speed < 1.9 ? 1 : 0;
     this.poseK = (this.poseK || 0) + (rest - (this.poseK || 0)) * Math.min(1, dt * 6); this.walkK = (this.walkK || 0) + (walk - (this.walkK || 0)) * Math.min(1, dt * 6);
@@ -483,7 +515,29 @@ export class Human {
     if (Math.abs(leg) > 1e-3) for (const [sd, sg] of [['l', -1], ['r', 1]]) {
       keep('thigh_' + sd).quaternion.premultiply(QA.setFromAxisAngle(AXZ, sg * leg)); keep('foot_' + sd).quaternion.premultiply(QA.setFromAxisAngle(AXZ, -sg * leg));
     }
-    if (Math.abs(arm) > 1e-3) for (const [sd, sg] of [['l', -1], ['r', 1]]) keep('upperarm_' + sd).quaternion.premultiply(QA.setFromAxisAngle(AXZ, sg * arm));
+    // bras : resserrés au repos, mais écartés autant qu'il le faut pour que la main reste hors du gabarit des hanches (toutes morphologies)
+    const out = this.armOut || (this.armOut = [0, 0]), free = !seated && !s.driving;
+    [['l', -1], ['r', 1]].forEach(([sd, sg], i) => {
+      const ang = arm - out[i]; if (Math.abs(ang) > 1e-3) keep('upperarm_' + sd).quaternion.premultiply(QA.setFromAxisAngle(AXZ, sg * ang));
+      let err = -0.5;
+      if (free && this.girth) {
+        const hb = this.bones['hand_' + sd]; hb.updateWorldMatrix(true, false);
+        this.model.worldToLocal(V.setFromMatrixPosition(hb.matrixWorld)); this.model.worldToLocal(V2.setFromMatrixPosition(this.bones['upperarm_' + sd].matrixWorld));
+        this.model.worldToLocal(V3.setFromMatrixPosition(pelvis.matrixWorld)); V.x -= V3.x; V.z -= V3.z;   // gabarit centré sur le bassin, qui se déhanche
+        const k = Math.round((V.y - this.girthY) / this.girthD - 0.5), near = THREE.MathUtils.clamp((0.22 - Math.abs(V.z)) / 0.08, 0, 1);
+        if (k >= 0 && k < GIRTH_N && near > 0) err = near * (Math.max(this.girth[k], this.girth[Math.max(0, k - 1)], this.girth[Math.min(GIRTH_N - 1, k + 1)]) + HAND_GAP - Math.abs(V.x)) / Math.max(0.3, V.distanceTo(V2));
+      }
+      out[i] = THREE.MathUtils.clamp(out[i] + err * Math.min(1, dt * 10), 0, 0.7);
+    });
+    // appui au sol : la semelle la plus basse de la pose réellement jouée (animation + posture) repose sur le sol
+    if (!seated && s.onGround && this.soles.length) {
+      for (const n of SOLE_TIPS) this.bones[n].updateWorldMatrix(true, false);
+      let lo = Infinity;
+      for (const p of this.soles) { const e = p.bone.matrixWorld.elements, y = e[1] * p.x + e[5] * p.y + e[9] * p.z + e[13]; if (y < lo) lo = y; }
+      const base = this.lift * this.unit, goal = THREE.MathUtils.clamp(this.footY - (lo - this.root.position.y), base - 0.04, base + 0.15);
+      if (Number.isFinite(goal)) this.footY += (goal - this.footY) * (this.footSnap ? 1 : Math.min(1, dt * 25));
+      this.footSnap = false; this.model.position.y = this.sitY + this.footY;
+    }
     const hy = THREE.MathUtils.clamp(s.headYaw || 0, -1.1, 1.1);
     this.headYaw = (this.headYaw || 0) + (hy - (this.headYaw || 0)) * Math.min(1, dt * 5);
     if (Math.abs(this.headYaw) > 0.01) { keep('neck_01').rotateY(this.headYaw * 0.4); keep('head').rotateY(this.headYaw * 0.6); }
