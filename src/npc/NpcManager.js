@@ -27,7 +27,7 @@ export class NpcManager {
     for (const [x, z] of [[-6, 6], [9, -9]]) for (const s of [-1, 1])
       this.npcs.push({ kind: 'talk', c: make(Math.floor(r() * 6)), pos: new THREE.Vector3(x + s * 0.55, 0.15, z), yaw: s > 0 ? Math.PI / 2 : -Math.PI / 2, cur: 0, phase: r() * 6 });
     // barman et clients assis
-    for (const spot of world.bar?.npcSpots || [])
+    for (const spot of [...(world.bar?.npcSpots || []), ...(world.venues || []).flatMap((v) => v.npcSpots)])   // barman, clients, puis vendeurs et clients des commerces ouverts
       this.npcs.push({ kind: spot.type, c: make(Math.floor(r() * 6)), pos: spot.pos.clone(), yaw: spot.yaw, cur: 0 });
     for (const n of this.npcs) { n.c.root.position.copy(n.pos); n.c.root.rotation.y = n.yaw; }
   }

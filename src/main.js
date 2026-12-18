@@ -69,7 +69,7 @@ async function boot() {
   // confort visuel : halo, exposition, reflets et éclat des néons se règlent à chaud
   const applyFx = () => { gfx.bloomK = settings.bloom; gfx.glowK = settings.glow; gfx.exposureK = settings.exposure; gfx.reflK = settings.reflections; world.setGlow(settings.glow); setVehicleGlow(settings.glow); sky.refresh(); };
   applyFx(); bus.on('settings:fx', applyFx);
-  const indoors = (p) => world.bar.inside(p) || world.home.inside(p);
+  const indoors = (p) => world.bar.inside(p) || world.home.inside(p) || (world.venues || []).some((v) => v.inside(p));
 
   // --- état de jeu ---
   let clock = START_CLOCK;

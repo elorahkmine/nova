@@ -3,6 +3,7 @@ import { Batch, uvBox, atlasPlane } from './Batch.js';
 import * as T from './Textures.js';
 import { buildBar } from './Interior.js';
 import { buildHome } from './Home.js';
+import { buildVenue, venueFor, faceName } from './Venues.js';
 
 // Quartier « Néon-Lotus » : 3 × 3 pâtés reliés par des rues, place centrale, ceinture de tours.
 // Génération déterministe (graine fixe) : le monde est identique d'une session à l'autre, donc
@@ -38,6 +39,7 @@ export class World {
     this.nightMats = [];        // matériaux dont l'émission suit le cycle jour/nuit
     this.lampLights = []; this.glowLights = []; this.glowMats = []; this.glow = 1;
     this.sidewalkLoops = [];    // circuits piétons (PNJ)
+    this.lots = [];             // terrains bâtis : { x0, x1, z0, z1, type, faces, k } (audit, intérieurs)
     this.batch = new Batch();
     this.spawn = new THREE.Vector3(0, GROUND, 8);
     this.night = 1;
@@ -165,8 +167,11 @@ export class World {
       let type = big ? pick(r, ['tower', 'tower', 'tech', 'resid']) : pick(r, ['resid', 'resid', 'shop', 'shop', 'tech', 'tower']);
       const bar = isBar && i === 0, home = isBar && i === 1;
       if (bar) type = 'resid';
-      this.building(lot, type, r, { hollow: bar || home, keepDraw: home });
+      const venue = venueFor(bx, bz, i);                               // bâtiment ouvert : son rez-de-chaussée est creusé, le reste ne change pas
+      Object.assign(lot, { type, bx, bz, i, use: bar ? 'bar' : home ? 'home' : venue ? venue.id : '', venue }); this.lots.push(lot);
+      this.building(lot, type, r, { hollow: bar || home || !!venue, keepDraw: home || !!venue });
       if (bar) buildBar(this, lot);
+      if (venue) buildVenue(this, lot, venue);
       if (home) buildHome(this, lot);                                  // logement du joueur, voisin du bar
     });
   }
@@ -194,7 +199,7 @@ export class World {
     if (!hollow) {
       this.box('store' + Math.floor(r() * 3), w, PODIUM, d, x, GROUND, z, { tile: [8, PODIUM] });
       this.solid(lot.x0, GROUND, lot.z0, lot.x1, H, lot.z1);
-    } else { if (keepDraw) r(); this.solid(lot.x0, GROUND + PODIUM, lot.z0, lot.x1, H, lot.z1); }   // keepDraw : même tirage qu'un rez-de-chaussée plein, le reste du quartier ne bouge pas
+    } else { if (keepDraw) lot.store = Math.floor(r() * 3); this.solid(lot.x0, GROUND + PODIUM, lot.z0, lot.x1, H, lot.z1); }   // keepDraw : même tirage qu'un rez-de-chaussée plein, le reste du quartier ne bouge pas
     this.box('metal', w + 0.6, 0.5, d + 0.6, x, GROUND + PODIUM, z);
     // étages
     if (type === 'tower') {
@@ -242,7 +247,7 @@ export class World {
       const fw = f.a1 - f.a0, mid = (f.a0 + f.a1) / 2, ry = this.faceRy(f), col = pick(r, NEON);
       const [lx, lz] = this.onFace(f, mid, 0.34);
       this.box('neon', f.nx ? 0.06 : fw, 0.08, f.nx ? fw : 0.06, lx, GROUND + PODIUM - 0.05, lz, { color: col });
-      if (r() < 0.8 && !(hollow && f.nx === -1)) {
+      if (r() < 0.8 && !(hollow && !lot.venue && f.nx === -1)) {
         const idx = Math.floor(r() * SIGNS.length), sw = Math.min(fw * 0.55, 7.5), along = mid + (r() - 0.5) * (fw - sw) * 0.6;
         this.sign(f, idx, sw, along, GROUND + PODIUM + 1.5);
       }
@@ -266,13 +271,14 @@ export class World {
     }
     for (const f of faces) {
       const fw = f.a1 - f.a0;
-      if (!hollow) for (let a = f.a0 + 1.2; a + 3 < f.a1; ) {        // auvents de toile au-dessus des vitrines
+      const draw = !(lot.venue && faceName(f) === lot.venue.face);   // façade d'entrée d'un bâtiment ouvert : mêmes tirages, sans toile devant la vitrine
+      if (!hollow || lot.venue) for (let a = f.a0 + 1.2; a + 3 < f.a1; ) {        // auvents de toile au-dessus des vitrines
         const len = 3 + r() * 3.5; if (a + len > f.a1 - 1) break;
         if (r() < 0.55) {
           const col = pick(r, AWN), [ax, az] = this.onFace(f, a + len / 2, 0.75), y = GROUND + PODIUM - 1.05;
-          this.box('fabric', f.nx ? 1.5 : len, 0.07, f.nx ? len : 1.5, ax, y, az, { color: col });
+          if (draw) this.box('fabric', f.nx ? 1.5 : len, 0.07, f.nx ? len : 1.5, ax, y, az, { color: col });
           const [vx, vz] = this.onFace(f, a + len / 2, 1.48);
-          this.box('fabric', f.nx ? 0.04 : len, 0.3, f.nx ? len : 0.04, vx, y - 0.28, vz, { color: col });
+          if (draw) this.box('fabric', f.nx ? 0.04 : len, 0.3, f.nx ? len : 0.04, vx, y - 0.28, vz, { color: col });
         }
         a += len + 0.8 + r() * 2;
       }
@@ -384,7 +390,9 @@ export class World {
       if (bx === 0 && bz === 0) continue;
       for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const s of [-7, 7]) {   // arbres en jardinière
         if (r() < 0.2) continue;
-        const x = cx + nx * (BLOCK / 2 - 1) + (nz ? s : 0), z = cz + nz * (BLOCK / 2 - 1) + (nx ? s : 0);
+        let x = cx + nx * (BLOCK / 2 - 1) + (nz ? s : 0), z = cz + nz * (BLOCK / 2 - 1) + (nx ? s : 0);
+        // une jardinière ne reste pas devant l'entrée d'un bâtiment ouvert : elle glisse le long du trottoir
+        if ((this.venues || []).some((v) => Math.hypot(v.doorPos.x - x, v.doorPos.z - z) < 4)) { if (nz) x += Math.sign(s) * 3.6; else z += Math.sign(s) * 3.6; }
         this.tree(x, z, r);
       }
     }
