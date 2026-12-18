@@ -7,11 +7,11 @@ Règles permanentes : personnages exclusivement adultes ; interactions intimes t
 activités criminelles entièrement fictives ; budget 0 € (aucun service ni contenu payant) ; les sauvegardes existantes
 restent lisibles d'une version à l'autre.
 
-## En jeu aujourd'hui (version 0.6.0)
+## En jeu aujourd'hui (version 0.6.1)
 
 - Quartier ouvert, cycle jour / nuit, météo, ambiance sonore.
 - Déplacement à pied (vue à la troisième et à la première personne), commandes tactiles et clavier.
-- Un bar dans lequel on entre, des sièges, une voiture que l'on conduit.
+- Un bar, un commerce, une boutique de vêtements (cabine d'essayage) et un restaurant dans lesquels on entre ; des sièges, une voiture que l'on conduit.
 - Passants qui marchent dans le quartier (sans dialogue ni mémoire).
 - Créateur de personnages : morphologie, visage, teint, coiffures, maquillage, tenues, chaussures, lingerie modelée.
 - Plusieurs personnages, tenues enregistrées, sauvegarde locale, code de transfert, fonctionnement hors ligne.
@@ -49,8 +49,8 @@ Les étapes sont traitées une par une, dans cet ordre. Une étape n'est commenc
 | 3 | Animations, posture, pieds et chaussures | Première passe en 0.5.1 (posture au repos, semelles au sol) — marche à affiner |
 | — | Confort visuel (éblouissement) et personnalisation dans le logement | Livré en 0.6.0 — **à valider sur téléphone** |
 | 4 | Interactions avec les passants | À faire |
-| 5 | Boutique de mode et appartement accessibles | Appartement : première version en 0.6.0 — boutique à faire |
-| 6 | Système général de bâtiments visitables | À faire |
+| 5 | Boutique de mode et appartement accessibles | Appartement : 0.6.0 — boutique visitable avec cabine d'essayage en 0.6.1 (pas encore d'achat) |
+| 6 | Système général de bâtiments visitables | Module d'intérieurs réutilisable en 0.6.1 : 5 bâtiments sur 14 visitables — suite à ouvrir progressivement |
 | 7 | Véhicules et circulation | À faire |
 | 8 | Relations, clubs, organisations | À faire |
 

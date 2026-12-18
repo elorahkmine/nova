@@ -187,3 +187,37 @@ Audit de l'éclairage : l'éblouissement venait de l'addition d'une exposition �
 | `src/ui/WardrobeUI.js`, `style.css` | Aperçu plus large que le panneau, boutons − / + autour de chaque curseur, valeur en %, vues Face / Profil / Dos. |
 
 Tests : `node tests/phase6.test.js`.
+
+## Ajouts de la version 0.6.1 — passe de correction
+
+Une passe de stabilisation, sans refonte : chaque défaut a été reproduit en jeu, mesuré, puis corrigé à sa cause.
+
+| Défaut constaté | Cause technique | Correction |
+|---|---|---|
+| Pieds et semelles 3 à 4 cm sous le sol | La hauteur du personnage était calculée sur la pose de repos (`lift`), pas sur la pose réellement animée | `Human.update` relève à chaque image la semelle la plus basse de la pose jouée (`soles`, points bas du pied ou de la chaussure liés aux os) et pose le personnage dessus |
+| Bords de chaussures déchirés, rayures sur le cou-de-pied | Un triangle du corps disparaît dès qu'un de ses sommets est masqué : le rang de bordure ouvrait un trou. Masque de neutralisation de la peau lu sur 3 canaux au lieu d'un | `tools/build-pieces.mjs` : le rang de bordure est conservé et rentré sous la chaussure ; masque lu sur un seul canal |
+| Posture voûtée après s'être relevé, chute depuis un tabouret, pieds sous le plancher une fois assis | `gesture()` remettait `current` à zéro : l'animation en boucle précédente restait à plein poids et se mélangeait. Assise posée sans tenir compte du sol | `play()` fond depuis l'animation réellement en cours et éteint toute autre ; `PlayerController.sit/seatAt/rise/stand` : approche, assise, lever, puis debout devant le siège ; contrainte des semelles au sol |
+| Mains dans les hanches et les cuisses | Bras animés pour une silhouette moyenne | `Human.reshape` mesure le gabarit du tronc par tranche de hauteur (`girth`) ; `update` écarte chaque bras de ce qu'il faut (`armOut`), morphologie par morphologie |
+| Porte du logement coulissante | — | `Home.js` : vantail unique sur charnières, huisserie, poignée, rotation à 90°, collision fermée / ouverte, attente si le joueur est dans le débattement |
+| Miroir pixellisé, absent en profil Performance | Cible de rendu carrée étirée, sans lissage, rafraîchie une image sur trois | `Reflector` au format du miroir, lissé (4 échantillons) quand l'appareil le permet, à chaque image près du miroir ; définition réduite mais propre en Performance |
+| Lingerie qui disparaît sous un vêtement, mailles sous la culotte | L'ordre des couches était un simple ordre d'affichage | `Wardrobe.LAYERS` : sous-vêtements, collants, body, bas, hauts, chaussures. La lingerie reste portée : sous un vêtement opaque elle n'est plus que relief, sous un vêtement ajouré ses mailles passent par-dessus (`uOver`) |
+| Bords de lingerie traversés par la peau | La peau n'était rentrée que sous le cœur des pièces | Le repli (`tuck`) va jusqu'au rang de bordure et sous les bandes étroites |
+| Mini-short = culotte peinte plus large | Zone peinte sur la peau | Pièce modelée générée par l'outil (`makeShort`) : deux jambes, ceinture, ourlets, épaisseur ; elle suit la morphologie comme les autres pièces ; denim, cuir ou tissu |
+
+### Bâtiments
+
+Audit (relevé en jeu, `world.lots`) : 14 bâtiments dans le quartier jouable, plus la ceinture de tours lointaines (décor). Avant la 0.6.1,
+2 étaient visitables (bar, logement) ; les 12 autres n'ont que des vitrines peintes, sans porte ni interaction, et un volume de collision plein.
+
+`src/world/Venues.js` est un intérieur réutilisable : gros œuvre commun (salle creusée dans le rez-de-chaussée, vitrine, porte coulissante
+automatique, sol, plafond, collisions) écrit dans le repère de la façade, donc posable sur n'importe quelle face d'un terrain ; aménagement
+selon l'activité (`market`, `boutique`, `noodles`). Une seule lampe sert tous ces intérieurs (elle suit le joueur) : coût constant.
+Ouvrir un bâtiment de plus = une ligne dans `VENUES`. Le tirage aléatoire du quartier est conservé (`keepDraw`).
+
+| Bâtiment | État |
+|---|---|
+| SYNTH//BAR, logement du joueur | Visitables (0.3.0, 0.6.0) |
+| DATA BAZAAR (commerce), CHROME ATELIER (boutique, cabine d'essayage), KAIJU NOODLES (restaurant) | Visitables depuis la 0.6.1 |
+| 9 autres immeubles (tours, résidences, ateliers) | Décoratifs — à ouvrir : club, hôtel, clinique, garage, arcade |
+
+Tests : `node tests/phase7.test.js`.

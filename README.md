@@ -2,7 +2,7 @@
 
 RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Projet indépendant.
 
-- Version : 0.6.0 (confort visuel réglable, logement du joueur avec dressing et miroir, vestiaire plus lisible)
+- Version : 0.6.1 (passe de correction : appui des pieds, cycle assis / debout, mains, porte battante, miroir, couches de vêtements, mini-short, trois commerces visitables)
 - Ce qui existe et ce qui reste à faire : [ROADMAP.md](ROADMAP.md)
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)

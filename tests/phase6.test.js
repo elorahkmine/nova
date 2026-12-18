@@ -39,13 +39,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     env: g.scene.environmentIntensity, lamp: NOVA.world.lampLights[0]?.intensity ?? 0, neon: NOVA.world.mats.neon.material.color.r }; });
   const set = (id, v) => E(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input')); }, [id, v]);
   await page.goto(url); await ready(page);
-  ok('démarrage sans erreur, version 0.6.0', errors.length === 0 && await E(() => NOVA.version) === '0.6.0', errors.join(' | '));
-  // empreinte de tous les volumes du quartier hors lot du logement, relevée sur la 0.5.1 : le tirage partagé n'a pas été décalé
+  ok('démarrage sans erreur, version 0.6.x', errors.length === 0 && /^0\.6\./.test(await E(() => NOVA.version)), errors.join(' | '));
+  // empreinte de tous les volumes du quartier hors lot du logement. Relevée sur la 0.5.1 (188 volumes, 3003513102), puis de nouveau sur la 0.6.1,
+  // qui creuse trois rez-de-chaussée (commerce, boutique, restaurant) et écarte deux jardinières de leurs entrées : le reste du tirage n'a pas été décalé
   const fp = await E(() => { const out = []; for (const c of NOVA.world.colliders) { const b = c.box, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
     if (cx > 47.4 && cx < 62.6 && cz > -14.6 && cz < 14.6) continue;
     out.push([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map((v) => Math.round(v * 20)).join(',')); }
     out.sort(); let h = 2166136261; for (const ch of out.join(';')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return { n: out.length, h }; });
-  ok('le quartier n\'a pas bougé : mêmes volumes qu\'en 0.5.1 hors logement', fp.n === 188 && fp.h === 3003513102 && await E(() => !NOVA.world.blocked(NOVA.world.spawn) && !!NOVA.world.bar), `${fp.n} volumes, empreinte ${fp.h}`);
+  ok('le quartier n\'a pas bougé : volumes attendus hors logement', fp.n === 234 && fp.h === 1319574607 && await E(() => !NOVA.world.blocked(NOVA.world.spawn) && !!NOVA.world.bar), `${fp.n} volumes, empreinte ${fp.h}`);
 
   // --- confort visuel, de nuit ---
   await E(() => { NOVA.clock = 23 * 60; }); await sleep(900);
@@ -71,7 +72,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.tap('#set-close'); await sleep(300);
 
   // --- logement ---
-  const H = await E(() => { const h = NOVA.world.home, t = (n) => NOVA.world.interactables.find((i) => i.type === n); return h && { c: h.center.toArray(), dress: t('dressing')?.pos.toArray(), mirror: t('mirror')?.pos.toArray(), mood: t('mood')?.pos.toArray(), door: h.door.toArray() }; });
+  const H = await E(() => { const h = NOVA.world.home, t = (n) => NOVA.world.interactables.find((i) => i.type === n && (n !== 'dressing' || i.label.startsWith('Accéder'))); /* le dressing du logement, pas la cabine de la boutique */ return h && { c: h.center.toArray(), dress: t('dressing')?.pos.toArray(), mirror: t('mirror')?.pos.toArray(), mood: t('mood')?.pos.toArray(), door: h.door.toArray() }; });
   ok('logement présent : dressing, miroir, commande d\'ambiance', !!(H && H.dress && H.mirror && H.mood));
   await E(() => document.getElementById('set-home').click()); await sleep(1200);
   ok('« Aller à mon logement » : le joueur est dans l\'appartement', await E(() => NOVA.world.home.inside(NOVA.player.pos) && !NOVA.world.blocked(NOVA.player.pos)));
@@ -89,8 +90,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await go(H.mood[0], H.door[2] + 0.4, Math.PI); await sleep(800);
   ok('depuis la rue : la commande d\'ambiance n\'est pas proposée', !(await page.textContent('#btn-act')).startsWith('Changer'), await page.textContent('#btn-act'));
   // porte : on sort à pied puis on rentre
-  await go(H.door[0], H.door[2] + 2.2, 0); await sleep(2500);
-  ok('porte d\'entrée : s\'ouvre à l\'approche', await E(() => !NOVA.world.blocked({ x: NOVA.world.home.door.x, y: 0.2, z: NOVA.world.home.door.z - 0.15 })));
+  await go(H.door[0], H.door[2] + 1.3, 0); await sleep(1500);
+  const doorway = () => E(() => !NOVA.world.blocked({ x: NOVA.world.home.door.x, y: 0.2, z: NOVA.world.home.door.z - 0.15 }));
+  ok('porte d\'entrée battante : fermée, elle barre le passage et propose « Ouvrir la porte »', !(await doorway()) && (await page.textContent('#btn-act')).startsWith('Ouvrir la porte'), await page.textContent('#btn-act'));
+  await page.tap('#btn-act'); await sleep(2500);
+  ok('porte d\'entrée battante : ouverte par le bouton d\'action, le passage est libre', await doorway() && await E(() => NOVA.world.home.entry.open > 0.95));
+  await page.tap('#btn-act'); await sleep(2500);
+  ok('porte d\'entrée battante : refermée par le bouton d\'action', !(await doorway()) && await E(() => NOVA.world.home.entry.open < 0.05));
 
   // dressing
   await go(H.dress[0] + 0.6, H.dress[2] - 1.4, Math.PI / 2); await sleep(900);                    // extrémité du dressing, près du mur du fond
@@ -176,7 +182,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ({ ctx, page } = await open('performance'));
   await page.goto(url); await ready(page);
   const P = (fn, arg) => page.evaluate(fn, arg);
-  ok('Performance : pas de halo, pas de second rendu pour le miroir', await P(() => !NOVA.gfx.composer && !NOVA.gfx.scene.children.some((o) => o.type === 'Reflector')));
+  ok('Performance : pas de halo ; miroir à reflet réel en définition réduite', await P(() => !NOVA.gfx.composer && NOVA.gfx.scene.children.some((o) => o.type === 'Reflector') && NOVA.world.home.mirror.quality.w <= 400), await P(() => JSON.stringify(NOVA.world.home.mirror.quality)));
   await P(() => document.getElementById('fx-comfort').click()); await sleep(500);
   ok('Performance : l\'intensité lumineuse et l\'exposition se règlent aussi', await P(() => NOVA.world.mats.neon.material.color.r < 0.6 && NOVA.gfx.renderer.toneMappingExposure < 1));
   await P(() => document.getElementById('set-home').click()); await sleep(1000);

@@ -40,7 +40,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.goto(url); await ready();
   ok('démarrage sans erreur', errors.length === 0, errors.join(' | '));
   let s = await E(() => ({ v: NOVA.version, human: NOVA.player.character.constructor.name, bones: NOVA.player.character.skeleton?.bones.length, pieces: Object.keys(NOVA.player.character.parts || {}) }));
-  ok('version 0.6.0 et nouveau corps chargés', s.v === '0.6.0' && s.human === 'Human' && s.bones > 40, `${s.human}, ${s.bones} os, pièces : ${s.pieces.join(' ')}`);
+  ok('version 0.6.x et nouveau corps chargés', /^0\.6\./.test(s.v) && s.human === 'Human' && s.bones > 40, `${s.human}, ${s.bones} os, pièces : ${s.pieces.join(' ')}`);
 
   // --- morphologie féminine ---
   await page.tap('#btn-wardrobe'); await sleep(400); await chip('Féminine'); await sleep(400);
