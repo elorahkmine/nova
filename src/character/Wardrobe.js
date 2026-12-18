@@ -128,11 +128,20 @@ export function normalizeLook(l) {
 }
 
 /** Pour chaque zone du corps : la pièce visible (la dernière posée) ou null. */
-export function coverage(look) {
+/** Ordre réel des couches près du corps, du dessous vers le dessus : collants, body (porté comme un sous-vêtement), bas, haut, chaussures, gants. */
+const LAYERS = [['legs'], ['top', (c) => c === 'body'], ['bottom'], ['top', (c) => c !== 'body'], ['shoes'], ['gloves']];
+/** Pièce peinte visible sur chaque zone du corps. `skip` : emplacements tenus par une pièce modelée (elle n'est donc pas peinte sur la peau). */
+export function coverage(look, skip = []) {
   const map = {};
-  for (const s of SLOTS) { const p = look.parts[s.id], cut = s.cuts[p.cut]; for (const z of cut.z) map[z] = p; }
+  for (const [id, when] of LAYERS) {
+    const p = look.parts[id], cut = SLOTS.find((s) => s.id === id).cuts[p.cut];
+    if (skip.includes(id) || (when && !when(p.cut))) continue;
+    for (const z of cut.z) map[z] = p;
+  }
   return ZONES.map((z) => map[z] || null);
 }
+/** Coupes confiées à une pièce modelée plutôt qu'à la peinture sur la peau : « emplacement:coupe » → pièce. */
+export const CUT_PIECES = { 'bottom:short': 'short_mini' };
 
 /** Tenue aléatoire mais cohérente pour un passant (tirage reproductible). */
 export function randomLook(r, sex) {

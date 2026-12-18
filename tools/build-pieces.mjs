@@ -8,6 +8,7 @@
 // est une combinaison de trois sommets du corps plus un décalage. Elle suit donc toutes les morphologies.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -31,6 +32,7 @@ const PIECES = [
   ['@underwear02/clothes/punkduck_bikini02_bra', 'bra_lace', 'bra'], ['@underwear02/clothes/elvs_bow_front_bra', 'bra_bow', 'bra'],
   ['@underwear01/clothes/wolgade_female_panties_01', 'panty_plain', 'panty'], ['@underwear02/clothes/punkduck_french_lingerie_mini_briefs', 'panty_lace', 'panty'],
   ['@underwear02/clothes/punkduck_sport_briefs', 'panty_sport', 'panty'], ['@underwear02/clothes/elvs_crude_bootyshorts', 'panty_shorty', 'panty'], ['@underwear02/clothes/elvs_lace_panty', 'panty_tanga', 'panty'],
+  ['#nova_mini_short', 'short_mini', 'short'],                                                                // vrai mini-short, généré ici à partir du corps (« # » = pièce produite par cet outil)
   ['@underwear02/clothes/punkduck_french_lingerie_stockings', 'hose_stockings', 'hose'], ['@underwear02/clothes/punkduck_french_lingerie_suspender_belt', 'hose_belt', 'belt'],
   ['@shoes01/clothes/toigo_ankle_boots_female', 'boots_ankle_f', 'shoes'], ['@shoes01/clothes/toigo_ankle_boots_male', 'boots_ankle_m', 'shoes'], ['@shoes01/clothes/toigo_ballet_flats', 'flats', 'shoes'],
   ['@shoes01/clothes/culturalibre_heroine_boots_1', 'boots_heroine', 'shoes'], ['@shoes01/clothes/culturalibre_hero_boots_1', 'boots_hero', 'shoes'], ['@shoes01/clothes/cortu_floppy_overknee_shoes', 'boots_overknee', 'shoes'],
@@ -151,10 +153,77 @@ async function texture(src, name, size, { grey = false, q = 80, level = 185, sol
   return fs.statSync(path.join(TEX, name + '.webp')).size;
 }
 
+
+// ---------- pièces générées : une vraie coupe taillée dans la surface du corps, qui suit donc toutes les morphologies ----------
+const GEN = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-gen-'));
+/** Mini-short : deux jambes distinctes, ceinture, ourlets évasés. Le corps est découpé entre l'ourlet et la taille (arêtes nettes),
+ *  puis décalé vers l'extérieur ; chaque sommet reste attaché à une arête du corps, comme dans un fichier .mhclo de MakeHuman. */
+async function makeShort(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const P = POS.f, N = NRM.f, own = new Set(boneIdx(/^(pelvis|thigh|spine_01|spine_02)/));
+  const trunk = (v) => { let w = 0; for (let k = 0; k < 4; k++) if (own.has(bI[v * 4 + k])) w += bW[v * 4 + k]; return w >= 128; };
+  let yc = Infinity; for (let v = 0; v < NBODY; v++) if (Math.abs(P[v * 3]) < 0.12 && trunk(v) && P[v * 3 + 1] < yc) yc = P[v * 3 + 1];
+  const yHem = yc - 0.6, yTop = yc + 2.05, yBand = yTop - 0.36, yTurn = yHem + 0.22;          // 6 cm de jambe sous l'entrejambe, taille 20 cm au-dessus
+  const Y = (p) => P[p.a * 3 + 1] * (1 - p.t) + P[p.b * 3 + 1] * p.t, vtx = (v) => ({ a: v, b: v, t: 0 });
+  const cross = (p, q, y) => {                                       // point d'une arête d'origine à la hauteur y
+    let A, B;
+    if (p.a === p.b && q.a === q.b) { A = p.a; B = q.a; } else if (p.a === p.b) { A = q.a; B = q.b; } else if (q.a === q.b) { A = p.a; B = p.b; } else if (p.a === q.a && p.b === q.b) { A = p.a; B = p.b; } else return null;
+    if (A > B) [A, B] = [B, A]; const ya = P[A * 3 + 1], yb = P[B * 3 + 1]; return Math.abs(yb - ya) < 1e-9 ? null : { a: A, b: B, t: (y - ya) / (yb - ya) };
+  };
+  const clip = (poly, y, above) => { const out = [];
+    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], ip = above ? Y(p) >= y - 1e-7 : Y(p) <= y + 1e-7, iq = above ? Y(q) >= y - 1e-7 : Y(q) <= y + 1e-7;
+      if (ip) out.push(p); if (ip !== iq) { const c = cross(p, q, y); if (c) out.push(c); } }
+    return out.length >= 3 ? out : null; };
+  const polys = [];
+  for (let t = 0; t < IDX.length; t += 3) {
+    const tri = [RV[IDX[t]], RV[IDX[t + 1]], RV[IDX[t + 2]]]; if (tri.some((v) => v >= NBODY || !trunk(v))) continue;
+    let poly = clip(tri.map(vtx), yHem, true); poly = poly && clip(poly, yTop, false); if (!poly) continue;
+    for (const [lo, hi] of [[yHem, yTurn], [yTurn, yBand], [yBand, yTop]]) { let q = clip(poly, lo, true); q = q && clip(q, hi, false); if (q) polys.push(q); }   // boucles d'arêtes à l'ourlet et à la ceinture
+  }
+  const lerp = (arr, p, k) => arr[p.a * 3 + k] * (1 - p.t) + arr[p.b * 3 + k] * p.t, sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const keyV = new Map(), verts = [], refs = [];
+  const vid = (p) => { const k = p.a + '_' + p.b + '_' + p.t.toFixed(5); let i = keyV.get(k); if (i !== undefined) return i;
+    i = verts.length; keyV.set(k, i); const y = Y(p), n = [0, 1, 2].map((c) => lerp(N, p, c)), l = Math.hypot(...n) || 1;
+    // épaisseur : toile à 8 mm de la peau, ceinture un peu plus forte, ourlet évasé (l'ouverture de jambe se détache de la cuisse)
+    const th = 0.08 + 0.03 * sm((y - yBand) / 0.08) + 0.09 * (1 - sm((y - yHem) / 0.5));
+    verts.push([0, 1, 2].map((c) => lerp(P, p, c))); refs.push([p.a, p.b, p.a, 1 - p.t, p.t, 0, n[0] / l * th, n[1] / l * th * 0.4, n[2] / l * th]); return i; };
+  let xmin = Infinity, xmax = -Infinity; for (const q of polys) for (const p of q) { const x = lerp(P, p, 0); if (x < xmin) xmin = x; if (x > xmax) xmax = x; }
+  const uvs = [], faces = [], uvKey = new Map();
+  for (const q of polys) {
+    let nz = 0; for (const p of q) nz += lerp(N, p, 2); const front = nz >= 0;
+    faces.push(q.map((p) => { const x = lerp(P, p, 0), u = (x - xmin) / (xmax - xmin), v = (Y(p) - yHem) / (yTop - yHem);
+      const i = vid(p), k = i * 2 + (front ? 0 : 1); let t = uvKey.get(k); if (t === undefined) { t = uvs.length; uvKey.set(k, t); uvs.push([front ? 0.02 + 0.46 * u : 0.98 - 0.46 * u, 0.02 + 0.96 * v]); } return [i, t]; }));
+  }
+  fs.writeFileSync(path.join(dir, 'short.obj'), verts.map((v) => 'v ' + v.join(' ')).join('\n') + '\n' + uvs.map((u) => 'vt ' + u.join(' ')).join('\n') + '\n' + faces.map((f) => 'f ' + f.map(([a, b]) => (a + 1) + '/' + (b + 1)).join(' ')).join('\n') + '\n');
+  fs.writeFileSync(path.join(dir, 'nova_mini_short.mhclo'), '# author NOVA (pièce générée par tools/build-pieces.mjs)\n# license CC0\nname nova_mini_short\nobj_file short.obj\nmaterial short.mhmat\nverts 0\n' + refs.map((r) => r.join(' ')).join('\n') + '\n');
+  fs.writeFileSync(path.join(dir, 'short.mhmat'), 'name nova_mini_short\ndiffuseTexture short.png\n');
+  // texture : gris clair (la teinte et la matière sont choisies en jeu) ; coutures, ceinture, passants, braguette, poches, ourlets
+  const S = 512, px = Buffer.alloc(S * S * 4), at = (u, v) => ((Math.round((1 - v) * (S - 1)) * S) + Math.round(u * (S - 1))) * 4;
+  let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < S * S; i++) { const y = 1 - Math.floor(i / S) / (S - 1), g = (y > 0.83 ? 196 : y < 0.1 ? 214 : 206) + (rnd() - 0.5) * 10; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g; px[i * 4 + 3] = 255; }
+  const dot = (u, v, g, r = 1) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const uu = u + dx / S, vv = v + dy / S; if (uu < 0 || uu > 1 || vv < 0 || vv > 1) continue; const o = at(uu, vv); px[o] = px[o + 1] = px[o + 2] = g; } };
+  const line = (u0, v0, u1, v1, g, r = 1, dash = 0) => { const n = Math.ceil(Math.hypot(u1 - u0, v1 - v0) * S * 1.5); for (let i = 0; i <= n; i++) { if (dash && Math.floor(i / dash) % 2) continue; dot(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * i / n, g, r); } };
+  const SEAM = 132, THREAD = 250;
+  for (const [u0, u1] of [[0.02, 0.48], [0.52, 0.98]]) {
+    line(u0, 0.83, u1, 0.83, SEAM, 1); line(u0, 0.85, u1, 0.85, THREAD, 0, 5); line(u0, 0.965, u1, 0.965, THREAD, 0, 5);      // ceinture
+    line(u0, 0.1, u1, 0.1, SEAM, 1); line(u0, 0.075, u1, 0.075, THREAD, 0, 5); line(u0, 0.045, u1, 0.045, THREAD, 0, 5);       // ourlet retourné
+    line(u0, 0.02, u0, 0.98, SEAM, 1); line(u1, 0.02, u1, 0.98, SEAM, 1);                                                      // coutures de côté
+  }
+  for (const u of [0.09, 0.17, 0.33, 0.41, 0.6, 0.75, 0.9]) { for (let k = -3; k <= 3; k++) line(u + k / S, 0.835, u + k / S, 0.975, 176, 0); line(u - 4 / S, 0.835, u - 4 / S, 0.975, SEAM, 0); line(u + 4 / S, 0.835, u + 4 / S, 0.975, SEAM, 0); }   // passants
+  line(0.25, 0.83, 0.25, 0.36, SEAM, 1); line(0.285, 0.83, 0.285, 0.5, THREAD, 0, 5); for (let i = 0; i <= 20; i++) { const a = i / 20 * Math.PI / 2; dot(0.25 + 0.035 * Math.cos(a), 0.5 - 0.06 * Math.sin(a), THREAD, 0); }   // braguette
+  for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) if (dx * dx + dy * dy <= 25) dot(0.25 + dx / S, 0.9 + dy / S, dx * dx + dy * dy > 12 ? 150 : 238, 0);                                                    // bouton
+  for (const s of [-1, 1]) for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI / 2; dot(0.25 + s * (0.215 - 0.13 * Math.cos(a)), 0.83 - 0.3 * Math.sin(a), i % 3 ? THREAD : 206, 0); }                             // poches avant
+  for (const c of [0.635, 0.865]) { const w = 0.07; line(c - w, 0.74, c + w, 0.74, THREAD, 0, 5); line(c - w, 0.74, c - w, 0.46, THREAD, 0, 5); line(c + w, 0.74, c + w, 0.46, THREAD, 0, 5); line(c - w, 0.46, c, 0.4, THREAD, 0, 5); line(c + w, 0.46, c, 0.4, THREAD, 0, 5); }   // poches arrière
+  line(0.75, 0.83, 0.75, 0.3, SEAM, 1); line(0.52, 0.8, 0.75, 0.75, THREAD, 0, 5); line(0.98, 0.8, 0.75, 0.75, THREAD, 0, 5);                                                                                             // couture du dos et empiècement
+  await sharp(px, { raw: { width: S, height: S, channels: 4 } }).png().toFile(path.join(dir, 'short.png'));
+  return { verts: verts.length, faces: faces.length, yc, yHem, yTop };
+}
+console.log('mini-short généré :', JSON.stringify(await makeShort(path.join(GEN, 'nova_mini_short'))));
+
 const pieces = {}; let texBytes = 0;
 for (const [dir, id, kind] of PIECES) {
   if (dir[0] === '@' && !EXTRA) { console.warn('pack communautaire absent, pièce ignorée :', id); continue; }
-  const d = dir[0] === '@' ? path.join(EXTRA, dir.slice(1)) : path.join(PACK, dir), cloFile = fs.readdirSync(d).find((f) => f.endsWith('.mhclo')), clo = readClo(path.join(d, cloFile));
+  const d = dir[0] === '#' ? path.join(GEN, dir.slice(1)) : dir[0] === '@' ? path.join(EXTRA, dir.slice(1)) : path.join(PACK, dir), cloFile = fs.readdirSync(d).find((f) => f.endsWith('.mhclo')), clo = readClo(path.join(d, cloFile));
   const obj = readObj(path.join(d, clo.obj));
   if (obj.v.length / 3 !== clo.refs.length) throw new Error(id + ' : ' + obj.v.length / 3 + ' sommets pour ' + clo.refs.length + ' attaches');
   const n = clo.refs.length, pr = new Uint16Array(n * 3), pw = new Float32Array(n * 3), po = new Float32Array(n * 3), ps = new Uint8Array(n * 4), pq = new Uint8Array(n * 4);
@@ -181,7 +250,7 @@ for (const [dir, id, kind] of PIECES) {
   const head = fs.readFileSync(path.join(d, cloFile), 'utf8').split('\n').filter((l) => l[0] === '#').join('\n');
   const lic = dir[0] !== '@' ? 'CC0' : /\bcc[ _-]?0\b/i.test(head) ? 'CC0' : (/\bcc[ _-]?by(?![ _-]?(?:nc|sa|nd))(?:[ _-]?\d[\d.]*)?/i.exec(head) || [])[0];
   if (!lic) throw new Error(id + ' : licence non reconnue dans ' + cloFile);
-  credits.push([id, dir.split('/').pop(), dir[0] !== '@' ? 'MakeHuman team' : ((/author:?\s+(.+)/i.exec(head) || [])[1] || '').trim().replace(/^unknown$/i, '') || dir.split('/').pop().split('_')[0], lic.replace(/_/g, ' ').toUpperCase()]);
+  credits.push([id, dir.split('/').pop().replace('#', ''), dir[0] === '#' ? 'NOVA (pièce générée)' : dir[0] !== '@' ? 'MakeHuman team' : ((/author:?\s+(.+)/i.exec(head) || [])[1] || '').trim().replace(/^unknown$/i, '') || dir.split('/').pop().split('_')[0], lic.replace(/_/g, ' ').toUpperCase()]);
   // corps masqué sous la pièce : liste de l'auteur + sommets réellement recouverts sur les deux corps de base (bord exclu)
   // (la lingerie et les bas ne masquent rien : la peau reste dessous)
   const delSet = new Set(kind === 'outfit' || kind === 'shoes' ? clo.del.filter((i) => i < NBODY) : []); let covers = null;
@@ -196,19 +265,20 @@ for (const [dir, id, kind] of PIECES) {
   const mat = path.join(d, clo.mat || cloFile.replace('.mhclo', '.mhmat')), tex = fs.existsSync(mat) ? matValue(mat, 'diffuseTexture') : null;
   const p = pieces[id] = { kind, n, scale: clo.scale, tris: pi.length / 3 }; if (covers) p.covers = covers;
   if (tex && fs.existsSync(path.join(d, tex))) {
-    const size = kind === 'brow' || kind === 'lash' ? 256 : kind === 'outfit' || kind === 'hair' ? 1024 : 512, under = ['bra', 'panty', 'hose', 'belt'].includes(kind);
+    const size = kind === 'brow' || kind === 'lash' ? 256 : kind === 'outfit' || kind === 'hair' ? 1024 : 512, under = ['bra', 'panty', 'hose', 'belt', 'short'].includes(kind);
     texBytes += await texture(path.join(d, tex), id, size, { grey: kind === 'hair' || kind === 'brow' || under, level: under ? 228 : 185, solid: kind === 'bra' || kind === 'panty' }); p.tex = id;
     const st = await sharp(path.join(d, tex)).stats(); if (st.channels.length === 4 && st.channels[3].min < 200 && !['hair', 'brow', 'lash', 'bra', 'panty'].includes(kind)) p.alpha = true;
   } else if (fs.existsSync(mat)) p.color = (matValue(mat, 'diffuseColor') || '1 1 1').split(/\s+/).map(Number);
   // lingerie : la peau située sous le tissu est repérée (« repli ») pour être légèrement rentrée en jeu, afin qu'elle ne traverse jamais ;
   // sous une pièce opaque, le cœur de la zone couverte est en plus retiré du corps
-  if (kind === 'bra' || kind === 'panty' || kind === 'belt') {
+  if (kind === 'bra' || kind === 'panty' || kind === 'belt' || kind === 'short') {
     const tris = []; for (const f of obj.faces) for (let i = 1; i + 1 < f.length; i++) tris.push(f[0][0], f[i][0], f[i + 1][0]);
     const cf = coveredBy(POS.f, NRM.f, fitPiece(POS.f, clo), tris, 0.35), cm = coveredBy(POS.m, NRM.m, fitPiece(POS.m, clo), tris, 0.35);
     const in1 = new Uint8Array(NBODY); for (let v = 0; v < NBODY; v++) if (cf[v] && cm[v] && [...NEI[v]].every((q) => cf[q] && cm[q])) in1[v] = 1;
-    const tuck = []; for (let v = 0; v < NBODY; v++) if (in1[v]) tuck.push(v);
+    // le repli s'étend jusqu'au rang de bordure et sous les bandes étroites (bretelles, côtés) : sinon la peau ressort le long des bords et les déchiquette
+    const tuck = []; for (let v = 0; v < NBODY; v++) if (cf[v] && cm[v]) tuck.push(v);
     if (tuck.length) put('pt:' + id, new Uint16Array(tuck));
-    if (!p.alpha) for (const v of tuck) if ([...NEI[v]].every((q) => in1[q] && [...NEI[q]].every((z) => in1[z]))) delSet.add(v);
+    if (!p.alpha) for (let v = 0; v < NBODY; v++) if (in1[v] && [...NEI[v]].every((q) => in1[q] && [...NEI[q]].every((z) => in1[z]))) delSet.add(v);
   }
   // chaussures : la peau couverte que l'auteur n'a pas retirée (bord de l'ouverture, cou-de-pied) est rentrée elle aussi : rien ne traverse le cuir en mouvement
   if (kind === 'shoes') {

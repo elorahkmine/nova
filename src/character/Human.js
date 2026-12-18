@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Character } from './Character.js';
-import { ZONES, MATERIALS, SKINS, FINISHES, ADULT_HEIGHT, coverage, normalizeLook } from './Wardrobe.js';
+import { ZONES, MATERIALS, SKINS, FINISHES, ADULT_HEIGHT, CUT_PIECES, coverage, normalizeLook } from './Wardrobe.js';
 import { morphWeights } from './Morphs.js';
 
 // Personnages humains à morphologie réglable.
@@ -22,7 +22,7 @@ const GAITS = [['Walk_Loop', 1.45], ['Jog_Fwd_Loop', 3.3], ['Sprint_Loop', 6.4]]
 const ZONE_OF = (bone) => /^(head|neck)/.test(bone) ? 9 : /^(hand|index|middle|ring|pinky|thumb)/.test(bone) ? 4 : /^(spine_02|spine_03|clavicle)/.test(bone) ? 0
   : /^spine_01/.test(bone) ? 1 : /^upperarm/.test(bone) ? 2 : /^lowerarm/.test(bone) ? 3 : /^(pelvis|Root)/.test(bone) ? 5 : /^thigh/.test(bone) ? 6 : /^calf/.test(bone) ? 7 : 8;
 const BODY_VERTS = 13380;                                            // au-delà : géométrie d'aide (yeux, repères d'articulation)
-const SLOTS = ['hair', 'brow', 'lash', 'bra', 'panty', 'hose', 'belt', 'outfit', 'shoes'];
+const SLOTS = ['hair', 'brow', 'lash', 'bra', 'panty', 'hose', 'belt', 'short', 'outfit', 'shoes'];
 const Z = Object.fromEntries(ZONES.map((z, i) => [z, i]));
 const QA = new THREE.Quaternion(), AXZ = new THREE.Vector3(0, 0, 1);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -240,17 +240,25 @@ function pieceMaterial(pc) {
   const sheer = k === 'hose';                                       // bas : voile translucide posé sur la jambe
   const m = new THREE.MeshStandardMaterial({ map, side: sheer ? THREE.FrontSide : THREE.DoubleSide, roughness: k === 'shoes' ? 0.6 : 0.85, metalness: 0, alphaTest: pc.alpha && !sheer ? 0.45 : 0,
     transparent: sheer, depthWrite: !sheer, polygonOffset: sheer, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  if (k === 'bra' || k === 'panty' || k === 'hose' || k === 'belt') {      // lingerie : motif de tissu (résille, dentelle) dessiné dans la couleur, sans ajourer
-    m.userData.pat = { value: 0 };
+  if (k === 'bra' || k === 'panty' || k === 'hose' || k === 'belt' || k === 'short') {      // lingerie et short : motif de tissu (résille, dentelle) dessiné dans la couleur, sans ajourer
+    m.userData.pat = { value: 0 }; m.userData.over = { value: new THREE.Vector4(0, 0, 0, 0) }; m.userData.overPat = { value: 0 }; m.userData.flat = { value: 0 };
     m.onBeforeCompile = (s) => {
-      s.uniforms.uPat = m.userData.pat;
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPat;').replace('#include <map_fragment>', `#include <map_fragment>
+      s.uniforms.uPat = m.userData.pat; s.uniforms.uOver = m.userData.over; s.uniforms.uOverPat = m.userData.overPat; s.uniforms.uFlat = m.userData.flat;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPat; uniform vec4 uOver; uniform float uOverPat; uniform float uFlat; varying vec3 vObjPos;').replace('#include <map_fragment>', `#include <map_fragment>
         #ifdef USE_MAP
+        if (uFlat > 0.5) diffuseColor.rgb = diffuse;                  // sous un vêtement opaque : la pièce n'est plus que du relief, dans la matière du vêtement
         if (uPat > 0.5 && uPat < 1.5) { vec2 f = abs(fract(vec2(vMapUv.x + vMapUv.y, vMapUv.x - vMapUv.y) * 46.0) - 0.5); diffuseColor.rgb *= mix(0.42, 1.0, step(0.36, max(f.x, f.y))); }
-        else if (uPat > 1.5) { vec2 f = abs(fract(vMapUv * 34.0) - 0.5); float d = length(f); diffuseColor.rgb *= 0.62 + 0.38 * step(0.3, d) * step(d, 0.47) + 0.2 * step(0.44, max(f.x, f.y)); }
-        #endif`);
+        else if (uPat > 1.5 && uPat < 2.5) { vec2 f = abs(fract(vMapUv * 34.0) - 0.5); float d = length(f); diffuseColor.rgb *= 0.62 + 0.38 * step(0.3, d) * step(d, 0.47) + 0.2 * step(0.44, max(f.x, f.y)); }
+        else if (uPat > 2.5) diffuseColor.rgb *= 0.9 + 0.1 * step(0.5, fract((vMapUv.x * 2.0 + vMapUv.y) * 150.0));   // sergé du denim
+        #endif
+        if (uOver.a > 0.0) {                                           // vêtement ajouré porté par-dessus (collants résille, haut en dentelle) : ses mailles passent sur la pièce
+          vec2 c0 = vec2(atan(vObjPos.x, vObjPos.z) * 0.13, vObjPos.y) / 0.034, c = vec2(c0.x + c0.y, c0.x - c0.y), f = abs(fract(c) - 0.5); float a = uOver.a;
+          if (uOverPat < 1.5) a *= step(0.36, max(f.x, f.y)); else { float d = length(f); a *= min(1.0, 0.5 + 0.5 * step(0.3, d) * step(d, 0.48) + 0.25 * step(0.44, max(f.x, f.y))); }
+          diffuseColor.rgb = mix(diffuseColor.rgb, uOver.rgb * 0.9, a);
+        }`);
     };
-    m.customProgramCacheKey = () => 'nova-under-1';
+    m.customProgramCacheKey = () => 'nova-under-2';
   }
   return m;
 }
@@ -291,12 +299,16 @@ export class Human {
     const A = HumanAssets, D = A.data, look = normalizeLook(raw);
     this.look = look; this.sex = look.sex;
     // pièces rapportées
-    // lingerie : toujours portée ; la pièce n'est pas dessinée quand un vêtement la recouvre entièrement (rien ne dépasse)
-    const cov = coverage(look), oc = A.pieces[look.outfit.id]?.covers || {}, f = look.sex === 'f';
+    // lingerie : toujours portée, dessous. Un vêtement près du corps passe par-dessus : opaque, il lui donne sa matière (seul le relief reste) ;
+    // ajouré (résille, dentelle), ses mailles se dessinent sur la pièce. Sous une tenue modelée ou le short, la pièce couverte n'est pas dessinée.
+    const oc = A.pieces[look.outfit.id]?.covers || {}, f = look.sex === 'f';
+    // mini-short : une vraie pièce modelée (deux jambes, ceinture, ourlets) et non une zone peinte sur la peau
+    const shortId = CUT_PIECES['bottom:' + look.parts.bottom.cut], short = shortId && A.pieces[shortId] && !oc.pelvis ? shortId : '';
+    const cov = coverage(look, short ? ['bottom'] : []);
     // une pièce près du corps ne cache la lingerie que si sa matière est pleine : sous de la résille ou de la dentelle, la lingerie reste portée et visible
     const hid = (z) => { const p = cov[z]; if (!p) return false; const pat = MATERIALS[p.mat].v[2]; return pat !== 1 && pat !== 2; };
     const want = { hair: look.hair, brow: look.brows, lash: this.detail ? 'lash01' : '', outfit: look.outfit.id, shoes: look.footwear.id,
-      bra: f && !oc.chest && !hid(Z.chest) ? look.bra.id : '', panty: !oc.pelvis && !hid(Z.pelvis) ? look.panty.id : '',
+      bra: f && !oc.chest ? look.bra.id : '', panty: !oc.pelvis && !short ? look.panty.id : '', short,
       hose: f && !oc.calf && !hid(Z.calf) && !hid(Z.thigh) ? look.hose.id : '' };
     want.belt = want.hose === 'hose_stockings' && !oc.pelvis && !hid(Z.pelvis) ? 'hose_belt' : '';
     // filet de sécurité : si une pièce de lingerie manque dans les données, les sous-vêtements peints de la 0.5.0 reprennent le relais
@@ -320,7 +332,7 @@ export class Human {
       this.skinMat.userData.cloth.uUnder.value.w = wait ? 1 : 0;
     };
     // corps : les triangles recouverts par la tenue et les chaussures sont retirés
-    const topo = topology(D, this.detail, ['outfit', 'shoes', 'bra', 'panty', 'belt'].map((sl) => this.parts[sl]?.id).filter(Boolean)), g = this.mesh.geometry;
+    const topo = topology(D, this.detail, ['outfit', 'shoes', 'bra', 'panty', 'belt', 'short'].map((sl) => this.parts[sl]?.id).filter(Boolean)), g = this.mesh.geometry;
     if (g.index !== topo.attr) { g.setIndex(topo.attr); g.clearGroups(); g.addGroup(0, topo.body, 0); g.addGroup(topo.body, topo.eyes, 1); }
     const key = look.sex + JSON.stringify(look.morphs) + SLOTS.map((sl) => this.parts[sl]?.id || '').join('|');
     if (key !== this.shapeKey) { this.shapeKey = key; this.reshape(); }
@@ -343,10 +355,14 @@ export class Human {
     const P_ = this.parts;
     if (P_.hair) P_.hair.mesh.material.color.set(look.hairColor).multiplyScalar(1.5);
     if (P_.brow) P_.brow.mesh.material.color.set(look.hairColor).multiplyScalar(0.55);
-    for (const [slot, d] of [['bra', look.bra], ['panty', look.panty], ['hose', look.hose], ['belt', look.hose]]) {
+    for (const [slot, d, zone] of [['bra', look.bra, Z.chest], ['panty', look.panty, Z.pelvis], ['hose', look.hose, -1], ['belt', look.hose, Z.pelvis]]) {
       const pm = P_[slot]?.mesh.material; if (!pm) continue;
-      const fin = FINISHES[d.finish || 'satin'].v; pm.color.set(d.color); pm.roughness = fin[0]; pm.metalness = fin[1]; pm.userData.pat.value = fin[2];
+      const fin = FINISHES[d.finish || 'satin'].v, ud = pm.userData, g = zone >= 0 ? cov[zone] : null, gv = g && MATERIALS[g.mat].v, sheer = gv && (gv[2] === 1 || gv[2] === 2);
+      pm.color.set(d.color); pm.roughness = fin[0]; pm.metalness = fin[1]; ud.pat.value = fin[2]; ud.flat.value = 0; ud.over.value.set(0, 0, 0, 0);
+      if (g && sheer) { C.set(g.color); ud.over.value.set(C.r, C.g, C.b, 1); ud.overPat.value = gv[2]; }
+      else if (g) { pm.color.set(g.color); pm.roughness = gv[0]; pm.metalness = gv[1]; ud.pat.value = 0; ud.flat.value = 1; }
     }
+    if (P_.short) { const pm = P_.short.mesh.material, b = look.parts.bottom, v = MATERIALS[b.mat].v; pm.color.set(b.color); pm.roughness = v[0]; pm.metalness = v[1]; pm.userData.pat.value = v[2] === 1 || v[2] === 2 ? v[2] : b.mat === 'jean' ? 3 : 0; }
     if (P_.outfit) P_.outfit.mesh.material.color.set(look.outfit.color);
     if (P_.shoes) P_.shoes.mesh.material.color.set(look.footwear.color);
     return true;
@@ -392,7 +408,7 @@ export class Human {
     for (const slot of SLOTS) if (this.parts[slot]) this.fit(this.parts[slot]);
     // sous la lingerie, la peau est rentrée de quelques millimètres : elle ne traverse pas le tissu, même sur une morphologie marquée
     if (!TK) TK = new Uint8Array(N); let tucked = false;
-    for (const slot of ['bra', 'panty', 'belt', 'shoes']) { const tk = this.parts[slot]?.pc.tuck; if (tk) { if (!tucked) { TK.fill(0); tucked = true; } for (const i of tk) TK[i] = 1; } }
+    for (const slot of ['bra', 'panty', 'belt', 'short', 'shoes']) { const tk = this.parts[slot]?.pc.tuck; if (tk) { if (!tucked) { TK.fill(0); tucked = true; } for (const i of tk) TK[i] = 1; } }
     if (tucked) for (let r = 0, n = D.R; r < n; r++) if (TK[weld[r]]) { const o = r * 3; pa[o] -= na[o] * TUCK; pa[o + 1] -= na[o + 1] * TUCK; pa[o + 2] -= na[o + 2] * TUCK; }
     // semelles : le point le plus bas (pied nu ou chaussure) repose sur le sol
     let low = Infinity;
