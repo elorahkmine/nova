@@ -67,13 +67,13 @@ button.small { width: 34px; height: 34px; font-size: 17px; }
 /* --- personnage & garde-robe --- */
 #wardrobe { position: fixed; inset: 0; z-index: 30; display: flex; touch-action: none; }
 #wardrobe[hidden] { display: none; }
-.wd-drag { flex: 1 1 46%; position: relative; cursor: grab; }
+.wd-drag { flex: 1 1 54%; position: relative; cursor: grab; }
 .wd-hint { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: 12px; color: #cfe; opacity: .7; white-space: nowrap; pointer-events: none; }
 .wd-views { position: absolute; left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); display: flex; gap: 6px; }
-.wd-panel { flex: 0 0 min(54%, 560px); display: flex; flex-direction: column; background: rgba(10, 6, 22, .9); border-left: 1px solid #3af0ff55;
+.wd-panel { flex: 0 0 min(46%, 520px); min-width: 0; display: flex; flex-direction: column; background: rgba(10, 6, 22, .9); border-left: 1px solid #3af0ff55;
   padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) 10px; backdrop-filter: blur(6px); touch-action: pan-y; }
-.wd-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
-.wd-tabs { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
+.wd-head { display: flex; gap: 6px; align-items: flex-start; margin-bottom: 6px; min-width: 0; }
+.wd-tabs { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; min-width: 0; }
 #wardrobe button { font: 600 12px system-ui, sans-serif; color: #dff; background: #1a1230; border: 1px solid #4a3a7a; border-radius: 8px; padding: 7px 9px; white-space: nowrap; }
 #wardrobe button.on { background: #ff2bd6; border-color: #ff2bd6; color: #fff; }
 #wardrobe button:disabled { opacity: .4; }
@@ -93,8 +93,21 @@ button.small { width: 34px; height: 34px; font-size: 17px; }
 .wd-item .wd-label { flex: 1; padding-top: 0; color: #fff; }
 #wardrobe .wd-wide { width: 100%; margin: 4px 0 8px; }
 #wardrobe .wd-mini { float: right; font-size: 10px; padding: 3px 7px; text-transform: none; letter-spacing: 0; }
-.wd-val { flex: 0 0 34px; text-align: right; font: 11px system-ui; color: #9fd; }
+.wd-val { flex: 0 0 40px; text-align: right; font: 600 12px system-ui; color: #9fd; font-variant-numeric: tabular-nums; }
 #wardrobe .wd-zoom { min-width: 34px; font-size: 15px; }
 .wd-views { flex-wrap: wrap; max-width: 90%; }
 .wd-note { font-size: 12px; color: #a8a0c8; line-height: 1.4; }
 #hud.showcase #joy-zone, #hud.showcase #look-zone, #hud.showcase #actions, #hud.showcase .ctx, #hud.showcase #hint, #hud.showcase #speed { display: none !important; }
+
+/* 0.6.0 : réglages de confort visuel, curseurs du vestiaire plus lisibles */
+#settings h3 { margin: 16px 0 2px; font: 700 12px system-ui; letter-spacing: .1em; text-transform: uppercase; color: #3af0ff; }
+#settings label output { flex: 0 0 46px; text-align: right; font: 600 12px system-ui; color: #9fd; font-variant-numeric: tabular-nums; }
+#settings label:has(output) input[type=range] { width: 40%; }
+#wardrobe .wd-step { flex: 0 0 34px; height: 34px; padding: 0; font-size: 17px; line-height: 1; border-radius: 50%; }
+.wd-opts input[type=range] { height: 34px; accent-color: #3af0ff; }
+#wardrobe .wd-turn { background: #10202c; border-color: #2a6a80; }
+.wd-row { margin: 7px 0; }
+#wardrobe.arming { pointer-events: none; }   /* juste après l'ouverture : le toucher qui a ouvert le vestiaire ne clique rien */
+#wardrobe .wd-slide { flex-wrap: nowrap; }
+#wardrobe .wd-slide input[type=range] { min-width: 56px; }
+@media (max-width: 720px) { .wd-tabs { flex-wrap: nowrap; overflow-x: auto; } .wd-label { flex-basis: 66px; } }

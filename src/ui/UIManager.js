@@ -1,7 +1,8 @@
-import { PROFILES, VERSION } from '../core/Settings.js';
+import { PROFILES, VERSION, FX_DEFAULTS, FX_COMFORT } from '../core/Settings.js';
 
 // Interface : écran de chargement, HUD, panneau de paramètres, messages d'erreur.
 const $ = (id) => document.getElementById(id);
+const FX = [['set-bloom', 'bloom', 'out-bloom'], ['set-glow', 'glow', 'out-glow'], ['set-exposure', 'exposure', 'out-exposure'], ['set-refl', 'reflections', 'out-refl']];
 const VOLUMES = [['set-vol-master', 'volMaster'], ['set-vol-ambience', 'volAmbience'], ['set-vol-effects', 'volEffects'], ['set-vol-music', 'volMusic']];
 
 export class UIManager {
@@ -52,6 +53,10 @@ export class UIManager {
       $('set-profile').value = s.profile; $('set-sens').value = s.sensitivity; $('set-dist').value = s.camDistance;
       $('set-invert').checked = s.invertY; $('set-fps').checked = s.showFps;
       for (const [id, key] of VOLUMES) $(id).value = s[key];
+      for (const [id, key, out] of FX) { $(id).value = s[key]; $(out).textContent = s[key] <= 0.001 ? 'coupé' : Math.round(s[key] * 100) + ' %'; }
+      $('set-shadows').value = s.shadowQ; $('set-tex').value = s.texQ;
+      $('fx-note').textContent = PROFILES[s.resolvedProfile()].bloom ? 'Ombres et textures : appliquées après un court rechargement.'
+        : 'Profil Performance : le halo est déjà désactivé. Ombres et textures : appliquées après un court rechargement.';
       $('profile-note').textContent = 'Profil actif : ' + PROFILES[s.resolvedProfile()].label;
     };
     const open = (on) => { panel.hidden = !on; if (on) sync(); this.bus.emit('ui:menu', on); };
@@ -67,5 +72,12 @@ export class UIManager {
       this.bus.emit('settings:profile'); // rechargement propre après sauvegarde de la partie
     });
     $('set-reset').addEventListener('click', () => { this.bus.emit('player:respawn'); open(false); });
+    $('set-home').addEventListener('click', () => { this.bus.emit('player:home'); open(false); });
+    for (const [id, key] of FX) $(id).addEventListener('input', (e) => { s[key] = +e.target.value; s.save(); sync(); this.bus.emit('settings:fx'); });
+    const preset = (p) => { Object.assign(s, p); s.save(); sync(); this.bus.emit('settings:fx'); };
+    $('fx-comfort').addEventListener('click', () => preset(FX_COMFORT));
+    $('fx-default').addEventListener('click', () => preset(FX_DEFAULTS));
+    $('set-shadows').addEventListener('change', (e) => { s.shadowQ = e.target.value; s.save(); this.bus.emit('settings:profile'); });
+    $('set-tex').addEventListener('change', (e) => { s.texQ = e.target.value; s.save(); this.bus.emit('settings:profile'); });
   }
 }

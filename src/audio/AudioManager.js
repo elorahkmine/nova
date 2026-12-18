@@ -79,7 +79,7 @@ export class AudioManager {
   carDoor() { this.tone(90, 50, 0.12, 0.3); this.burst(1400, 2, 0.06, 0.1); }
   bump() { this.tone(70, 35, 0.2, 0.4); this.burst(300, 0.7, 0.15, 0.25); }
 
-  /** state : { rain 0..1, indoor 0..1 (dans le bar), barDist (m), doorOpen 0..1, driving, speed (m/s), night 0..1 } */
+  /** state : { rain 0..1, indoor 0..1 (à l'abri : bar ou logement), inBar 0..1, barDist (m), doorOpen 0..1, driving, speed (m/s), night 0..1 } */
   update(dt, state) {
     if (!this.started || this.ctx.state !== 'running') return;
     const c = this.ctx, t = c.currentTime, set = (param, v, k = 0.15) => param.setTargetAtTime(v, t, k);
@@ -92,9 +92,10 @@ export class AudioManager {
     set(this.engine.frequency, 42 + sp * 5.2, 0.08); set(this.engineFilter.frequency, 260 + sp * 55, 0.1);
     // musique : pleine à l'intérieur, étouffée derrière la vitrine, plus nette porte ouverte
     const near = Math.max(0, 1 - state.barDist / 26);
-    set(this.musicGain.gain, state.indoor > 0.5 ? 0.5 : near * near * (0.1 + 0.14 * state.doorOpen), 0.25);
-    set(this.musicFilter.frequency, state.indoor > 0.5 ? 9000 : 260 + 1400 * state.doorOpen, 0.25);
-    if (near > 0 || state.indoor > 0.5) this.sequence(); else this.nextBeat = Math.max(this.nextBeat, t + 0.05);
+    const inBar = (state.inBar ?? state.indoor) > 0.5;
+    set(this.musicGain.gain, inBar ? 0.5 : near * near * (0.1 + 0.14 * state.doorOpen), 0.25);
+    set(this.musicFilter.frequency, inBar ? 9000 : 260 + 1400 * state.doorOpen, 0.25);
+    if (near > 0 || inBar) this.sequence(); else this.nextBeat = Math.max(this.nextBeat, t + 0.05);
   }
 
   /** Boucle générative du bar : 96 BPM, basse, nappe, charleston et arpège en la mineur. */

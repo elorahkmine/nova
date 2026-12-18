@@ -1,6 +1,6 @@
 // Service worker de NOVA (portée : ce dossier uniquement).
 // Réseau d'abord pour toujours servir la dernière version ; copie locale si hors ligne.
-const CACHE = 'nova-v0.5.1';
+const CACHE = 'nova-v0.6.0';
 const CORE = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'vendor/three.module.min.js', 'vendor/addons/postprocessing/EffectComposer.js', 'vendor/addons/postprocessing/RenderPass.js',
   'vendor/addons/postprocessing/ShaderPass.js', 'vendor/addons/postprocessing/UnrealBloomPass.js', 'vendor/addons/postprocessing/OutputPass.js',
@@ -11,7 +11,7 @@ const CORE = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.p
   ...['caucasian', 'asian', 'african'].flatMap((t) => [`assets/mh/tex/skin_${t}_f.webp`, `assets/mh/tex/skin_${t}_m.webp`]), 'src/main.js',
   'src/core/Settings.js', 'src/core/EventBus.js', 'src/core/Loop.js', 'src/save/SaveManager.js',
   'src/render/Renderer.js', 'src/world/World.js', 'src/world/Weather.js', 'src/world/Batch.js', 'src/world/Textures.js',
-  'src/world/Interior.js', 'src/world/Sky.js', 'src/interaction/InteractionManager.js', 'src/npc/NpcManager.js',
+  'src/world/Interior.js', 'src/world/Home.js', 'vendor/addons/objects/Reflector.js', 'src/world/Sky.js', 'src/interaction/InteractionManager.js', 'src/npc/NpcManager.js',
   'src/vehicle/Vehicle.js', 'src/audio/AudioManager.js', 'src/character/Character.js',
   'src/player/PlayerController.js', 'src/camera/CameraRig.js', 'src/input/InputManager.js', 'src/ui/UIManager.js'];
 

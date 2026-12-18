@@ -7,7 +7,7 @@ Règles permanentes : personnages exclusivement adultes ; interactions intimes t
 activités criminelles entièrement fictives ; budget 0 € (aucun service ni contenu payant) ; les sauvegardes existantes
 restent lisibles d'une version à l'autre.
 
-## En jeu aujourd'hui (version 0.5.1)
+## En jeu aujourd'hui (version 0.6.0)
 
 - Quartier ouvert, cycle jour / nuit, météo, ambiance sonore.
 - Déplacement à pied (vue à la troisième et à la première personne), commandes tactiles et clavier.
@@ -15,6 +15,28 @@ restent lisibles d'une version à l'autre.
 - Passants qui marchent dans le quartier (sans dialogue ni mémoire).
 - Créateur de personnages : morphologie, visage, teint, coiffures, maquillage, tenues, chaussures, lingerie modelée.
 - Plusieurs personnages, tenues enregistrées, sauvegarde locale, code de transfert, fonctionnement hors ligne.
+- Logement du joueur (appartement voisin du bar) : dressing, armoires, grand miroir, lit, salon, baie vitrée, ambiance lumineuse au choix.
+  On s'y change sur place : le dressing ouvre la garde-robe, le miroir ouvre la personnalisation complète.
+- Confort visuel : éclairage adouci, et six réglages indépendants (halo, intensité lumineuse, exposition, reflets, ombres, qualité des textures).
+
+## Direction artistique
+
+Les images de référence fournies servent d'objectifs de qualité ; aucune n'est collée dans le décor. Correspondance actuelle :
+
+| Référence | État |
+|---|---|
+| Chambre avec dressing ouvert, rubans lumineux, miroir, invite « Accéder au dressing » | Première version en 0.6.0 (mobilier en volumes simples, reflet réel du miroir hors profil Performance) |
+| Suite de personnalisation (onglets, curseurs − / + avec pourcentage, vues face / profil) | Première version en 0.6.0 |
+| Salon néon avec baie sur la ville | Partiel en 0.6.0 (coin salon du logement) |
+| Boutique de mode, borne miroir d'essayage, cabines | À faire (étape 5) |
+| Journal (missions, factions, collections) et Relations (contacts, niveaux, invitations) | À faire (étapes 4 et 8) |
+| Boîte de nuit, salon VIP, comptoir | À faire (étape 8) |
+| Chefs de factions (club, banque, brigade) | À faire (étape 8) |
+| Garage et personnalisation de véhicule | À faire (étape 7) |
+| Scènes à deux (balcon, ascenseur, toit) | À faire (étape 8) |
+
+Écarts connus avec les références : les meubles sont faits de volumes simples, sans modèles détaillés ni textures photographiques ;
+l'éclairage indirect est approché (pas de calcul de lumière rebondie) ; le miroir n'a pas de reflet sur le profil Performance.
 
 ## Ordre de travail
 
@@ -25,8 +47,9 @@ Les étapes sont traitées une par une, dans cet ordre. Une étape n'est commenc
 | 1 | Rendu des personnages et sous-vêtements modelés | Livré en 0.5.1 — **à valider sur téléphone** |
 | 2 | Curseurs de morphologie stables, silhouettes types | Livré en 0.5.1 — **à valider sur téléphone** |
 | 3 | Animations, posture, pieds et chaussures | Première passe en 0.5.1 (posture au repos, semelles au sol) — marche à affiner |
+| — | Confort visuel (éblouissement) et personnalisation dans le logement | Livré en 0.6.0 — **à valider sur téléphone** |
 | 4 | Interactions avec les passants | À faire |
-| 5 | Boutique de mode et appartement accessibles | À faire |
+| 5 | Boutique de mode et appartement accessibles | Appartement : première version en 0.6.0 — boutique à faire |
 | 6 | Système général de bâtiments visitables | À faire |
 | 7 | Véhicules et circulation | À faire |
 | 8 | Relations, clubs, organisations | À faire |
@@ -44,13 +67,14 @@ Les étapes sont traitées une par une, dans cet ordre. Une étape n'est commenc
 - Faire connaissance, proposer une activité, créer une relation.
 - Mémoire des rencontres ; retrouver une personne dans la ville.
 
-### 5. Boutique de mode et appartement — non développé
-- Boutique de mode dans laquelle on entre : essayage et achat de vêtements.
-- Appartement du joueur : y entrer, s'y changer, y dormir, y ranger ses tenues.
+### 5. Boutique de mode et appartement
+- Fait (0.6.0) : appartement dans lequel on entre, dressing et miroir utilisables, tenues enregistrées et reprises, ambiance lumineuse.
+- À faire : boutique de mode dans laquelle on entre (essayage, achat), dormir, décoration personnalisable (meubles, couleurs des murs),
+  rangement réel des vêtements possédés, plusieurs logements ayant chacun leur dressing.
 
 ### 6. Bâtiments visitables — non développé
 - Système commun pour entrer dans n'importe quel bâtiment prévu (portes, intérieurs chargés à la demande).
-- Aujourd'hui, seul le bar possède un intérieur.
+- Aujourd'hui, seuls le bar et le logement du joueur possèdent un intérieur.
 
 ### 7. Véhicules et circulation — non développé
 - Véhicules autonomes qui circulent dans les rues.

@@ -6,12 +6,14 @@ import { glow } from '../world/Textures.js';
 // bandeaux lumineux, lueur sous caisse. Conduite arcade (accélération, freinage, direction
 // dépendante de la vitesse) et collisions par trois cercles contre les Box3 du monde :
 // le véhicule ne traverse ni immeubles, ni trottoirs, ni mobilier, ni autres voitures.
-const PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.75, roughness: 0.22 });
+const PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.34 });
 const DARK = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.2, roughness: 0.7 });
-const GLASS = new THREE.MeshStandardMaterial({ color: 0x183048, transparent: true, opacity: 0.62, metalness: 0.9, roughness: 0.05, side: THREE.DoubleSide });
+const GLASS = new THREE.MeshStandardMaterial({ color: 0x183048, transparent: true, opacity: 0.62, metalness: 0.6, roughness: 0.14, side: THREE.DoubleSide });
 const NEON = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 let GLOW = null;
 const MATS = { paint: PAINT, dark: DARK, glass: GLASS, neon: NEON };
+/** Réglage « Intensité lumineuse » appliqué aux bandeaux et à la lueur sous caisse. */
+export function setVehicleGlow(g) { NEON.color.setScalar(g); if (GLOW) GLOW.color.setScalar(g); }
 const R = 0.95, OFFSETS = [-1.35, 0, 1.35];
 export const MAX_SPEED = 21, MAX_REVERSE = 6;
 

@@ -1,5 +1,5 @@
 // Réglages joueur + profils graphiques. Persistés dans localStorage (petits, synchrones).
-export const VERSION = '0.5.1';
+export const VERSION = '0.6.0';
 
 // cheap : matériaux simplifiés ; lights : lampadaires éclairants ; npcs : passants simulés.
 export const PROFILES = {
@@ -10,13 +10,21 @@ export const PROFILES = {
 
 const KEY = 'nova.settings';
 const DEFAULTS = { profile: 'auto', sensitivity: 1, camDistance: 3.6, invertY: false, showFps: false, autoResolved: null,
-  volMaster: 0.8, volAmbience: 0.8, volEffects: 0.8, volMusic: 0.7 };
+  volMaster: 0.8, volAmbience: 0.8, volEffects: 0.8, volMusic: 0.7,
+  // confort visuel : 0 = effet coupé. Valeurs par défaut volontairement douces (pas d'éblouissement).
+  bloom: 0.5, glow: 0.8, exposure: 1, reflections: 0.7, shadowQ: 'auto', texQ: 'auto' };
+export const FX_DEFAULTS = { bloom: 0.5, glow: 0.8, exposure: 1, reflections: 0.7 };
+export const FX_COMFORT = { bloom: 0, glow: 0.55, exposure: 0.9, reflections: 0.35 };
+const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
 
 export class Settings {
   constructor() {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
     Object.assign(this, DEFAULTS, saved);
+    this.bloom = num(this.bloom, 0, 1, 0.5); this.glow = num(this.glow, 0.3, 1.2, 0.8); this.exposure = num(this.exposure, 0.6, 1.4, 1); this.reflections = num(this.reflections, 0, 1.3, 0.7);
+    if (!['auto', 'off', 'low', 'high'].includes(this.shadowQ)) this.shadowQ = 'auto';
+    if (!['auto', 'low', 'high'].includes(this.texQ)) this.texQ = 'auto';
   }
   save() {
     const out = {};
@@ -27,6 +35,14 @@ export class Settings {
   resolvedProfile() {
     if (this.profile !== 'auto') return this.profile;
     return this.autoResolved || guessProfile();
+  }
+  /** Profil effectif, corrigé par les réglages indépendants (ombres, qualité des textures). */
+  effective() {
+    const p = { ...PROFILES[this.resolvedProfile()] };
+    if (this.shadowQ === 'off') { p.shadows = false; p.shadowSize = 0; }
+    else if (this.shadowQ !== 'auto') { p.shadows = true; p.shadowSize = this.shadowQ === 'high' ? 2048 : 1024; }
+    p.aniso = this.texQ === 'low' ? 1 : this.texQ === 'high' ? 8 : p.cheap ? 2 : 4;
+    return p;
   }
 }
 

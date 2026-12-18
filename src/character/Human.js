@@ -48,7 +48,7 @@ export const HumanAssets = {
   /** Texture d'une pièce ou d'une peau, chargée à la première utilisation puis partagée. */
   tex(name) {
     if (this.textures[name]) return this.textures[name];
-    const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = HumanAssets.aniso || 4;
     // en cas d'échec (hors ligne, pièce jamais vue) : nouvel essai toutes les 8 s, sur le même objet
     const go = () => new THREE.ImageLoader().load(DIR + 'tex/' + name + '.webp', (img) => { t.image = img; t.needsUpdate = true; }, undefined, () => setTimeout(go, 8000));
     go();
@@ -68,7 +68,7 @@ export const HumanAssets = {
       d[i] = r + (k.r * 255 * l - r) * iris; d[i + 1] = gg + (k.g * 255 * l - gg) * iris; d[i + 2] = b + (k.b * 255 * l - b) * iris;
     }
     g.putImageData(im, 0, 0);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = HumanAssets.aniso || 4;
     return (this.eyeTex[color] = t);
   },
 };
@@ -184,7 +184,7 @@ const GLSL_LAYER = `
   }`;
 
 function skinMaterial() {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.52, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, envMapIntensity: 0.6 });
   const u = { uGarb: { value: ZONES.map(() => new THREE.Vector4()) }, uGarbMat: { value: ZONES.map(() => new THREE.Vector4()) }, uSkinTint: { value: new THREE.Color(1, 1, 1) },
     uUnder: { value: new THREE.Vector4() }, uUnderMat: { value: new THREE.Vector4() }, uLips: { value: new THREE.Vector4() }, uLids: { value: new THREE.Vector4() }, uNails: { value: new THREE.Vector4() }, uFaceMask: { value: HumanAssets.masks } };
   m.userData.cloth = u;
@@ -233,7 +233,7 @@ function freeGeometry(g, shared) { g.setIndex(null); for (const k in shared) g.d
 
 function pieceMaterial(pc) {
   const map = pc.tex ? HumanAssets.tex(pc.tex) : null, k = pc.kind;
-  if (k === 'hair') return new THREE.MeshStandardMaterial({ map, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.5, metalness: 0 });
+  if (k === 'hair') return new THREE.MeshStandardMaterial({ map, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.58, metalness: 0, envMapIntensity: 0.7 });
   if (k === 'brow' || k === 'lash') return new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const sheer = k === 'hose';                                       // bas : voile translucide posé sur la jambe
   const m = new THREE.MeshStandardMaterial({ map, side: sheer ? THREE.FrontSide : THREE.DoubleSide, roughness: k === 'shoes' ? 0.6 : 0.85, metalness: 0, alphaTest: pc.alpha && !sheer ? 0.45 : 0,

@@ -13,7 +13,8 @@ export class Renderer {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.toneMappingExposure = 1.0;
+    this.bloomK = 0.5; this.exposureK = 1; this.reflK = 0.7; this.glowK = 0.8; this.calm = false; this.soft = false;   // réglages de confort (Settings) ; calm : vestiaire, lumière neutre
     this.renderer.shadowMap.enabled = profile.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -28,7 +29,7 @@ export class Renderer {
       const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: profile.antialias ? 4 : 0 });
       this.composer = new EffectComposer(this.renderer, target);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.55, 0.4);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.4, 0.85);
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
     }
@@ -51,9 +52,12 @@ export class Renderer {
   render() {
     if (this.lost) return;
     if (!this.composer) return this.renderer.render(this.scene, this.camera);
-    // De jour, seules les sources vraiment intenses débordent ; la nuit, néons et fenêtres rayonnent.
-    const n = this.night;
-    this.bloom.threshold = 1.3 - 0.72 * n; this.bloom.strength = 0.12 + 0.38 * n;
+    // Halo discret : faible force, un peu plus la nuit ; réduit en intérieur et dans le vestiaire pour que les murs
+    // clairs, la peau ou les vêtements ne « bavent » pas ; le joueur règle la force (0 = coupé).
+    const n = this.night, k = this.bloomK * (this.calm ? 0.35 : this.soft ? 0.4 : 1);
+    this.bloom.enabled = k > 0.01;
+    // le seuil suit l'éclat des néons (réglage « intensité lumineuse ») : ce sont eux qui rayonnent, pas les murs éclairés
+    this.bloom.threshold = (1.3 - 0.68 * n) * Math.min(1, this.glowK); this.bloom.strength = (0.16 + 0.44 * n) * k;
     this.composer.render();
   }
 }

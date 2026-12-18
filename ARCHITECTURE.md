@@ -160,9 +160,30 @@ Retour de test sur téléphone : sous-vêtements peints rejetés, curseurs pouva
 |---|---|
 | `tools/build-pieces.mjs` | Ajoute la lingerie, les bas et des bottes venus des packs communautaires MakeHuman (licence lue dans chaque fichier : CC0 ou CC BY uniquement, crédits écrits dans `assets/mh/CREDITS.txt`). Calcule, pour chaque pièce, la peau réellement recouverte (rayons le long des normales, sur les deux corps de base) : sous une tenue elle est retirée, sous la lingerie elle est repérée pour être « repliée ». Fond les détails anatomiques des peaux dans la peau voisine. |
 | `src/character/Wardrobe.js` | Look version 4 : `bra`, `panty`, `hose` (modèle, couleur, matière). Les looks 0.5.0 (`under`) sont convertis en gardant couleur et matière. `HEIGHT` et `ADULT_HEIGHT` bornent la taille. |
-| `src/character/Morphs.js` | `GAIN` : amplitude réelle de chaque curseur du corps (la course affichée reste -100…+100). `BODY_PRESETS` : silhouettes types par sexe. |
+| `src/character/Morphs.js` | `GAIN` : amplitude réelle de chaque curseur du corps (depuis la 0.6.0 la course est affichée de 0 à 100 %, neutre à 50 % pour les curseurs bilatéraux). `BODY_PRESETS` : silhouettes types par sexe. |
 | `src/character/Human.js` | Emplacements `bra`, `panty`, `hose`, `belt` ; une pièce de lingerie n'est pas dessinée quand un vêtement la recouvre. Sous la lingerie la peau est rentrée de 7 mm (et retirée au cœur des pièces opaques) : elle ne traverse pas. Taille finale ramenée dans une plage adulte. Semelles posées au sol (`lift`), posture au repos corrigée (`POSE`). Les sous-vêtements peints de la 0.5.0 ne servent plus que de filet de sécurité si une pièce manque. |
 | `src/ui/WardrobeUI.js` | Onglet « Lingerie » (ensembles coordonnés, modèle, matière, couleur, bas, aperçu sans la tenue) ; silhouettes types dans l'onglet « Corps ». |
 | `ROADMAP.md` | Ce qui existe, ce qui reste à faire, dans l'ordre de travail convenu. |
 
 Tests : `node tests/phase5.test.js`.
+
+## Ajouts de la version 0.6.0 — confort visuel et logement du joueur
+
+Retour de test sur téléphone : reflets et halos trop agressifs, y compris dans l'écran de personnalisation ; la personnalisation
+ne doit plus se faire uniquement depuis un menu ouvert dans la rue.
+
+Audit de l'éclairage : l'éblouissement venait de l'addition d'une exposition élevée la nuit (1,25), d'un halo au seuil bas
+(tout ce qui dépassait 0,58 rayonnait, donc aussi les murs clairs et la peau), de vitres et carrosseries presque miroir
+(rugosité 0,05, métal 0,9) et d'une carte d'environnement à pleine intensité.
+
+| Élément | Rôle |
+|---|---|
+| `src/core/Settings.js` | Réglages `bloom`, `glow`, `exposure`, `reflections` (appliqués à chaud), `shadowQ`, `texQ` (appliqués au rechargement ; `texQ` règle la netteté du filtrage, pas la résolution). `effective()` : profil + réglages indépendants. Préréglages `FX_DEFAULTS` et `FX_COMFORT`. |
+| `src/render/Renderer.js` | Halo : force divisée par deux et réglable (coupé à 0), seuil lié à l'éclat des néons, réduit en intérieur (`soft`). `calm` : vestiaire ouvert, halo et reflets réduits pour juger les couleurs. |
+| `src/world/Sky.js` | Exposition par heure abaissée (1,0 la nuit) et multipliée par le réglage ; intensité des reflets d'environnement réglable. |
+| `src/world/World.js` | `setGlow()` : un seul facteur pour néons, enseignes, fenêtres, lampadaires et lampes d'intérieur. Matériaux moins brillants (vitres, trottoirs, chaussée, cuir, métal). Matériau `plaster` pour les murs intérieurs. |
+| `src/world/Home.js` | Appartement au rez-de-chaussée du lot voisin du bar. Le tirage aléatoire du quartier est conservé (`keepDraw`) : aucun autre bâtiment ne change. Objets utilisables `dressing`, `mirror`, `mood`. Miroir : `Reflector` de Three.js (licence MIT, `vendor/addons/objects/`), rendu une image sur deux, seulement quand le joueur est dans la pièce et jamais sur le profil Performance. Les lampes de l'appartement sont éteintes quand le joueur est à plus de 32 m. |
+| `src/main.js` | Les objets `dressing` et `mirror` ouvrent le vestiaire sur place (`show.place`) : le joueur se place au point d'essayage devant le meuble, la caméra se met côté pièce, la position d'origine et le contrôle reviennent à la fermeture. L'ambiance lumineuse est enregistrée dans la sauvegarde (`home.mood`). |
+| `src/ui/WardrobeUI.js`, `style.css` | Aperçu plus large que le panneau, boutons − / + autour de chaque curseur, valeur en %, vues Face / Profil / Dos. |
+
+Tests : `node tests/phase6.test.js`.

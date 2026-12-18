@@ -5,14 +5,14 @@ import * as THREE from 'three';
 const K = (h, top, hor, fog, hemi, sunCol, sunI, night, env, exp) => ({ h, top: new THREE.Color(top), hor: new THREE.Color(hor),
   fog: new THREE.Color(fog), hemi, sunCol: new THREE.Color(sunCol), sunI, night, env, exp });
 const KEYS = [
-  K(0, 0x05030f, 0x3a1850, 0x1a0f30, 1.9, 0x9db4ff, 1.3, 1, 1.0, 1.25),
-  K(5.2, 0x05030f, 0x3a1850, 0x1a0f30, 1.9, 0x9db4ff, 1.3, 1, 1.0, 1.25),
-  K(6.6, 0x2a3a6a, 0xff9a6a, 0x6a4a5a, 2.3, 0xffb080, 1.8, 0.45, 0.8, 1.1),
-  K(8.2, 0x587a9c, 0xb4c0c8, 0x8794a4, 3.0, 0xfff0dd, 3.0, 0, 0.55, 1.0),
-  K(17.3, 0x587a9c, 0xb4c0c8, 0x8794a4, 3.0, 0xfff0dd, 3.0, 0, 0.55, 1.0),
-  K(19.0, 0x2a1a55, 0xff5a8a, 0x5a2a55, 2.1, 0xff7a60, 1.5, 0.6, 0.85, 1.15),
-  K(20.4, 0x05030f, 0x3a1850, 0x1a0f30, 1.9, 0x9db4ff, 1.3, 1, 1.0, 1.25),
-  K(24, 0x05030f, 0x3a1850, 0x1a0f30, 1.9, 0x9db4ff, 1.3, 1, 1.0, 1.25),
+  K(0, 0x05030f, 0x3a1850, 0x1a0f30, 1.9, 0x9db4ff, 1.3, 1, 1.0, 1.0),
+  K(5.2, 0x05030f, 0x3a1850, 0x1a0f30, 1.9, 0x9db4ff, 1.3, 1, 1.0, 1.0),
+  K(6.6, 0x2a3a6a, 0xff9a6a, 0x6a4a5a, 2.3, 0xffb080, 1.8, 0.45, 0.8, 0.96),
+  K(8.2, 0x587a9c, 0xb4c0c8, 0x8794a4, 3.0, 0xfff0dd, 3.0, 0, 0.55, 0.92),
+  K(17.3, 0x587a9c, 0xb4c0c8, 0x8794a4, 3.0, 0xfff0dd, 3.0, 0, 0.55, 0.92),
+  K(19.0, 0x2a1a55, 0xff5a8a, 0x5a2a55, 2.1, 0xff7a60, 1.5, 0.6, 0.85, 0.98),
+  K(20.4, 0x05030f, 0x3a1850, 0x1a0f30, 1.9, 0x9db4ff, 1.3, 1, 1.0, 1.0),
+  K(24, 0x05030f, 0x3a1850, 0x1a0f30, 1.9, 0x9db4ff, 1.3, 1, 1.0, 1.0),
 ];
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -70,6 +70,8 @@ export class Sky {
   }
 
   /** minutes : heure de jeu ; focus : point suivi par les ombres ; cam : position de la caméra. */
+  /** À appeler quand un réglage de confort change : le prochain update réapplique tout. */
+  refresh() { this._last = -1; }
   update(minutes, focus, cam) {
     this.dome.position.copy(cam);
     const h = (minutes / 60) % 24;
@@ -86,8 +88,8 @@ export class Sky {
       this.hemi.color.lerpColors(a.top, b.top, t).lerp(new THREE.Color(0xffffff), 0.55);
       this.hemi.groundColor.lerpColors(a.fog, b.fog, t);
       this.sun.color.lerpColors(a.sunCol, b.sunCol, t); this.sun.intensity = lerp(a.sunI, b.sunI, t);
-      scene.environmentIntensity = lerp(a.env, b.env, t);
-      this.gfx.renderer.toneMappingExposure = lerp(a.exp, b.exp, t);
+      scene.environmentIntensity = lerp(a.env, b.env, t) * this.gfx.reflK * (this.gfx.calm ? 0.5 : 1);
+      this.gfx.renderer.toneMappingExposure = lerp(a.exp, b.exp, t) * this.gfx.exposureK;
       // soleil le jour (6 h → 18 h), lune la nuit, toujours assez haut pour des ombres lisibles
       const day = h > 6 && h < 18.5, ang = day ? (h - 6) / 12.5 * Math.PI : ((h + 5.5) % 24) / 11.5 * Math.PI;
       this.dir.set(Math.cos(ang) * 0.75, Math.max(0.28, Math.sin(ang)), 0.35).normalize();

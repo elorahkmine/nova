@@ -106,8 +106,8 @@ export function buildBar(world, lot) {
 
   for (const z of [-7.5, -2.5, 2.5, 7.5]) neon(depth - 2, 0.04, 0.08, mid, CEIL - 0.24, z, z * z > 30 ? 0xff3048 : 0xff9ad8);   // rampes au plafond
   // --- éclairage ---
-  const warm = new THREE.PointLight(0xffa080, 260, 24, 2); warm.position.set(mid - 1, 3.6, 0); world.scene.add(warm);
-  if (!world.profile.cheap) { const cool = new THREE.PointLight(0x40d8ff, 70, 14, 2); cool.position.set(cx - 1, 3.2, -2); world.scene.add(cool); }
+  const warm = new THREE.PointLight(0xffa080, 200, 24, 2); warm.position.set(mid - 1, 3.6, 0); world.scene.add(warm); world.glowLights.push({ l: warm, base: 200 });
+  if (!world.profile.cheap) { const cool = new THREE.PointLight(0x40d8ff, 55, 14, 2); cool.position.set(cx - 1, 3.2, -2); world.scene.add(cool); world.glowLights.push({ l: cool, base: 55 }); }
 
   world.bar = {
     center: new THREE.Vector3(mid, G, 0), door: new THREE.Vector3(x0, G, 0),

@@ -10,7 +10,10 @@ export function rng(seed) {
 }
 
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
-function tex(c, repeat = true, aniso = 4) {
+let ANISO = 4;
+/** Qualité du filtrage des textures (réglage « Qualité des textures »). */
+export function setAnisotropy(n) { ANISO = n; }
+function tex(c, repeat = true, aniso = ANISO) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
@@ -122,7 +125,7 @@ export function signAtlas(items) {
     g.shadowBlur = 22; g.fillStyle = '#fff'; g.fillText(it.text, x + 256, y + 68, 460);
     g.shadowBlur = 0; g.globalAlpha = 0.4; g.fillStyle = hex; g.fillText(it.text, x + 256, y + 68, 460); g.globalAlpha = 1;
   });
-  return tex(c, false, 8);
+  return tex(c, false, Math.min(16, ANISO * 2));
 }
 
 /** Atlas d'enseignes verticales : 8 cellules de 128 × 512. */
@@ -137,7 +140,7 @@ export function bladeAtlas(items) {
     chars.forEach((ch, k) => { const cy = 256 - (chars.length - 1) * step / 2 + k * step;
       g.shadowBlur = 20; g.fillStyle = '#fff'; g.fillText(ch, x + 64, cy); g.shadowBlur = 0; g.globalAlpha = 0.4; g.fillStyle = hex; g.fillText(ch, x + 64, cy); g.globalAlpha = 1; });
   });
-  return tex(c, false, 8);
+  return tex(c, false, Math.min(16, ANISO * 2));
 }
 
 /** Bruit de valeur raccordable (période = taille de la texture), 0..1. */
@@ -155,7 +158,7 @@ function tileNoise(S, cells, r) {
 const sstep = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 function dataTex(S, fill) {
   const [c, g] = canvas(S, S), img = g.createImageData(S, S); fill(img.data); g.putImageData(img, 0, 0);
-  const t = tex(c, true, 8); t.colorSpace = THREE.NoColorSpace; return t;
+  const t = tex(c, true, Math.min(16, ANISO * 2)); t.colorSpace = THREE.NoColorSpace; return t;
 }
 /** Carte de normales à partir d'un champ de hauteur raccordable. */
 function normalTex(S, h, strength, mask) {
@@ -196,7 +199,7 @@ export function asphalt() {
       q[i * 4] = 0; q[i * 4 + 1] = Math.max(0, Math.min(1, v)) * 255; q[i * 4 + 2] = 0; q[i * 4 + 3] = 255;
     }
   });
-  return { map: tex(c, true, 8), rough, normal: normalTex(S, grain, 1.0, dry) };
+  return { map: tex(c, true, Math.min(16, ANISO * 2)), rough, normal: normalTex(S, grain, 1.0, dry) };
 }
 
 /** Relief et brillance déduits d'une façade dessinée : les vitres (sombres ou allumées) sont lisses et en retrait,
@@ -213,7 +216,7 @@ export function relief(mapTex, emissiveTex, { wall = 0.8, glass = 0.12, strength
   }
   const rough = dataTex(S, (q) => { for (let i = 0; i < S * S; i++) { q[i * 4 + 1] = (wall + (glass - wall) * gl[i]) * 255; q[i * 4 + 3] = 255; } });
   const normal = normalTex(S, h, strength);
-  for (const t of [rough, normal]) { t.anisotropy = 4; }
+  for (const t of [rough, normal]) { t.anisotropy = ANISO; }
   return { normal, rough };
 }
 
@@ -222,7 +225,7 @@ export function pavement() {
   g.fillStyle = '#3a3a46'; g.fillRect(0, 0, S, S); noise(g, S, S, r, 3000, 40, 78, 0.5);
   g.strokeStyle = '#1c1c24'; g.lineWidth = 3;
   for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, S); g.moveTo(0, i * 64); g.lineTo(S, i * 64); g.stroke(); }
-  return tex(c, true, 8);
+  return tex(c, true, Math.min(16, ANISO * 2));
 }
 
 export function plain(color, seed, grain = 1200, lo = -14, hi = 14) {

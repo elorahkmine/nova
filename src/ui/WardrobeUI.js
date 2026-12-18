@@ -16,6 +16,7 @@ export class WardrobeUI {
     const hint = el('div', 'wd-hint', 'Glissez pour faire tourner'); drag.append(hint);
     const views = el('div', 'wd-views');
     for (const [v, t] of [['corps', 'Corps'], ['buste', 'Buste'], ['visage', 'Visage'], ['jambes', 'Jambes']]) { const b = el('button', null, t); b.dataset.view = v; b.addEventListener('click', () => this.view(v)); views.append(b); }
+    for (const [a, t] of [[0, 'Face'], [Math.PI / 2, 'Profil'], [Math.PI, 'Dos']]) { const b = el('button', 'wd-turn', t); b.dataset.turn = t; b.addEventListener('click', () => api.face(a)); views.append(b); }
     for (const [f, t, l] of [[0.87, '+', 'Zoom avant'], [1.15, '−', 'Zoom arrière']]) { const b = el('button', 'wd-zoom', t); b.setAttribute('aria-label', l); b.addEventListener('click', () => api.zoom(f)); views.append(b); }
     drag.append(views); this.views = views;
     // un doigt : rotation ; deux doigts ou molette : zoom
@@ -41,7 +42,15 @@ export class WardrobeUI {
     }
   }
 
-  show(tab) { if (tab) this.tab = tab; this.open = true; this.root.hidden = false; this.api.onOpen(); this.view(this.tab === 'visage' ? 'visage' : 'corps'); this.bare = this.tab === 'lingerie'; this.render(); }
+  /** arm : ouvert par le bouton d'action du jeu. Le doigt est encore posé : rien n'est cliquable avant qu'il se lève. */
+  show(tab, arm = false) {
+    if (tab) this.tab = tab; this.open = true; this.root.hidden = false;
+    if (arm) {
+      const root = this.root, off = () => { root.classList.remove('arming'); removeEventListener('pointerup', late, true); removeEventListener('touchend', late, true); removeEventListener('keyup', late, true); clearTimeout(timer); };
+      const late = () => setTimeout(off, 120), timer = setTimeout(off, 1500);
+      root.classList.add('arming'); addEventListener('pointerup', late, true); addEventListener('touchend', late, true); addEventListener('keyup', late, true);
+    }
+ this.api.onOpen(); this.view(this.tab === 'visage' ? 'visage' : 'corps'); this.bare = this.tab === 'lingerie'; this.render(); }
   view(v) { this.api.setView(v); for (const b of this.views.children) b.classList.toggle('on', b.dataset.view === v); }
   hide() { this.open = false; this.root.hidden = true; this.api.setBare(false); this.api.onClose(); }
 
@@ -55,9 +64,16 @@ export class WardrobeUI {
     for (const c of colors) { const b = el('button', 'wd-sw' + (c === current ? ' on' : '')); b.style.background = c; b.dataset.v = c; b.setAttribute('aria-label', c); b.addEventListener('click', () => onPick(c)); parent.append(b); }
     const custom = el('input', 'wd-color'); custom.type = 'color'; custom.value = current; custom.addEventListener('input', () => onPick(custom.value)); parent.append(custom);
   }
+  /** Curseur encadré de boutons − / + : précis au doigt, sans viser la poignée. Le pas des boutons (environ un
+   *  quarantième de la course) est un multiple exact du pas du curseur : + puis − revient au point de départ. */
   slider(parent, min, max, value, onInput) {
-    const s = el('input'); s.type = 'range'; s.min = min; s.max = max; s.step = 0.01; s.value = value;
-    s.addEventListener('input', () => onInput(parseFloat(s.value))); parent.append(s); return s;
+    const unit = max - min <= 0.2 ? 0.002 : 0.01, jump = Math.max(1, Math.round((max - min) / 40 / unit)) * unit;
+    const s = el('input'); s.type = 'range'; s.min = min; s.max = max; s.step = unit; s.value = value; parent.classList.add('wd-slide');
+    s.addEventListener('input', () => onInput(parseFloat(s.value)));
+    const step = (d) => { s.value = Math.min(max, Math.max(min, Math.round((parseFloat(s.value) + d * jump) * 1000) / 1000)); s.dispatchEvent(new Event('input')); };
+    const minus = el('button', 'wd-step', '−'), plus = el('button', 'wd-step', '+'); minus.setAttribute('aria-label', 'Diminuer'); plus.setAttribute('aria-label', 'Augmenter');
+    minus.addEventListener('click', () => step(-1)); plus.addEventListener('click', () => step(1));
+    parent.append(minus, s, plus); return s;
   }
   /** Curseurs de morphologie d'un onglet, groupe par groupe. Les déplacer ne reconstruit pas le panneau. */
   morphs(tab, look) {
@@ -66,7 +82,7 @@ export class WardrobeUI {
       const h = el('h3', null, g.label), reset = el('button', 'wd-mini', 'Réinitialiser'); reset.dataset.reset = g.id;
       reset.addEventListener('click', () => this.change((l) => { for (const x of g.sliders) delete l.morphs[x.id]; })); h.append(reset); this.body.append(h);
       for (const x of g.sliders) {
-        const row = this.row(x.label), out = el('span', 'wd-val'), show = (v) => { out.textContent = (v > 0 ? '+' : '') + Math.round(v * 100); };
+        const row = this.row(x.label), out = el('span', 'wd-val'), show = (v) => { out.textContent = Math.round((v - x.min) / (x.max - x.min) * 100) + ' %'; };   // curseurs bilatéraux : 50 % = neutre
         const s = this.slider(row, x.min, x.max, look.morphs[x.id] || 0, (v) => { const l = normalizeLook(this.api.getLook()); l.morphs[x.id] = v; this.api.setLook(l); show(v);
           for (const b of this.body.querySelectorAll('[data-preset].on')) b.classList.remove('on'); });
         s.dataset.morph = x.id; s.addEventListener('dblclick', () => { s.value = 0; s.dispatchEvent(new Event('input')); });
@@ -86,7 +102,8 @@ export class WardrobeUI {
       this.chips(this.row('Silhouette'), [['f', 'Féminine'], ['m', 'Masculine']], look.sex, (v) => this.change((l) => { if (l.sex === v) return; l.sex = v; if (!HAIRS[v].includes(l.hair)) l.hair = HAIRS[v][0];
         if (v === 'f') l.panty = { id: 'panty_plain', color: l.bra.color, finish: l.bra.finish }; }));   // la culotte s'assortit au soutien-gorge
       this.chips(this.row('Teint'), SKINS.map((s) => [s.id, s.label]), look.skin, (v) => this.change((l) => { l.skin = v; }));
-      this.slider(this.row('Taille'), HEIGHT[0], HEIGHT[1], look.height, (v) => { const l = normalizeLook(this.api.getLook()); l.height = v; this.api.setLook(l); });
+      { const row = this.row('Taille'), out = el('span', 'wd-val'), pc = (v) => { out.textContent = Math.round((v - HEIGHT[0]) / (HEIGHT[1] - HEIGHT[0]) * 100) + ' %'; };
+        this.slider(row, HEIGHT[0], HEIGHT[1], look.height, (v) => { const l = normalizeLook(this.api.getLook()); l.height = v; this.api.setLook(l); pc(v); }); pc(look.height); row.append(out); }
       const pre = this.row('Silhouette type');
       const hidden = new Set(MORPH_GROUPS.filter((g) => g.sex && g.sex !== look.sex).flatMap((g) => g.sliders.map((x) => x.id)));   // curseurs de l'autre silhouette : ignorés
       const vis = (m) => Object.fromEntries(Object.entries(m).filter(([k]) => !hidden.has(k)));
@@ -96,9 +113,9 @@ export class WardrobeUI {
       }
       const tools = this.row('Morphologie');
       const rnd = el('button', 'wd-chip', 'Aléatoire'); rnd.id = 'wd-random'; rnd.addEventListener('click', () => this.change((l) => { l.morphs = randomMorphs(Math.random, l.sex); })); tools.append(rnd);
-      const zero = el('button', 'wd-chip', 'Tout remettre à zéro'); zero.id = 'wd-zero'; zero.addEventListener('click', () => this.change((l) => { l.morphs = {}; })); tools.append(zero);
+      const zero = el('button', 'wd-chip', 'Proportions naturelles'); zero.id = 'wd-zero'; zero.addEventListener('click', () => this.change((l) => { l.morphs = {}; })); tools.append(zero);
       this.morphs('corps', look);
-      body.append(el('p', 'wd-note', 'Choisissez une silhouette type, puis affinez. Chaque curseur est indépendant et borné pour que le corps reste crédible ; double-cliquez sur un curseur pour le remettre à zéro. Tous les personnages sont des adultes.'));
+      body.append(el('p', 'wd-note', 'Choisissez une silhouette type, puis affinez. Chaque curseur est indépendant et borné pour que le corps reste crédible ; 50 % correspond aux proportions naturelles (0 % pour les curseurs à sens unique) ; double-cliquez sur un curseur pour y revenir. Tous les personnages sont des adultes.'));
     } else if (this.tab === 'visage') {
       this.chips(this.row('Coiffure'), HAIRS[look.sex].map((h) => [h, HAIR_LABELS[h]]), look.hair, (v) => this.change((l) => { l.hair = v; }));
       this.swatches(this.row('Cheveux'), HAIR_COLORS, look.hairColor, (v) => this.change((l) => { l.hairColor = v; }));

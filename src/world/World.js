@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Batch, uvBox, atlasPlane } from './Batch.js';
 import * as T from './Textures.js';
 import { buildBar } from './Interior.js';
+import { buildHome } from './Home.js';
 
 // Quartier « Néon-Lotus » : 3 × 3 pâtés reliés par des rues, place centrale, ceinture de tours.
 // Génération déterministe (graine fixe) : le monde est identique d'une session à l'autre, donc
@@ -35,7 +36,7 @@ export class World {
     this.animated = [];         // f(t, dt, positionJoueur)
     this.interactables = [];    // objets utilisables (sièges, véhicules…), lus par InteractionManager
     this.nightMats = [];        // matériaux dont l'émission suit le cycle jour/nuit
-    this.lampLights = [];
+    this.lampLights = []; this.glowLights = []; this.glowMats = []; this.glow = 1;
     this.sidewalkLoops = [];    // circuits piétons (PNJ)
     this.batch = new Batch();
     this.spawn = new THREE.Vector3(0, GROUND, 8);
@@ -79,14 +80,15 @@ export class World {
     }
     ['#ffb060', '#40e0ff', '#ff50c8'].forEach((glow, i) => {
       const t = T.storefront(70 + i, glow);
-      def('store' + i, this.nightMat(this.lit({ map: t, emissiveMap: t, emissive: 0xffffff, roughness: 0.4, metalness: 0.2 }), 0.45, 1.0));
+      def('store' + i, this.nightMat(this.lit({ map: t, emissiveMap: t, emissive: 0xffffff, roughness: 0.5, metalness: 0.15 }), 0.4, 0.9));
     });
     def('concrete', this.lit({ map: T.plain('#33333d', 3), roughness: 0.9, metalness: 0 }));
-    def('metal', this.lit({ map: T.plain('#40445a', 4, 500), roughness: 0.4, metalness: 0.7 }));
-    def('sidewalk', this.lit({ map: T.pavement(), roughness: 0.55, metalness: 0.15 }), false, sh);
+    def('metal', this.lit({ map: T.plain('#40445a', 4, 500), roughness: 0.5, metalness: 0.6 }));
+    def('sidewalk', this.lit({ map: T.pavement(), roughness: 0.64, metalness: 0.08 }), false, sh);
     def('wood', this.lit({ map: T.plain('#8a6448', 5, 900), roughness: 0.6, metalness: 0 }));
     def('fabric', this.lit({ map: T.plain('#b8b0a8', 11, 1400, -20, 20), roughness: 0.95, metalness: 0 }));
-    def('leather', this.lit({ map: T.plain('#7a1420', 6, 500, -10, 10), roughness: 0.38, metalness: 0.05 }));
+    def('plaster', this.lit({ map: T.plain('#cfc8c0', 21, 260, -6, 6), roughness: 0.93, metalness: 0 }));   // enduit clair des intérieurs
+    def('leather', this.lit({ map: T.plain('#7a1420', 6, 500, -10, 10), roughness: 0.5, metalness: 0.03 }));
     def('leaf', this.lit({ emissive: 0x0a5a4c, emissiveIntensity: 0.4, roughness: 0.8, metalness: 0, flatShading: true }));
     def('neon', new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false, false);
     def('paint', new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), false, false);
@@ -94,7 +96,7 @@ export class World {
     def('blades', new THREE.MeshBasicMaterial({ map: T.bladeAtlas(BLADES), toneMapped: false, transparent: true, side: THREE.DoubleSide }), false, false);
     this.streakMat = def('streak', new THREE.MeshBasicMaterial({ map: T.glow(), vertexColors: true, transparent: true, opacity: 0.32,
       blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3 }), false, false);
-    def('glass', new THREE.MeshStandardMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.9, depthWrite: false, side: THREE.DoubleSide }), false, false);
+    def('glass', new THREE.MeshStandardMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.16, roughness: 0.14, metalness: 0.6, depthWrite: false, side: THREE.DoubleSide }), false, false);
     const far = T.facade('tower', 99);
     this.farMat = def('far', new THREE.MeshBasicMaterial({ map: far.emissive, color: 0x8890b0 }), false, false);
   }
@@ -128,7 +130,7 @@ export class World {
   ground() {
     const a = T.asphalt(), size = 460;
     for (const t of [a.map, a.rough, a.normal]) t.repeat.set(size / 16, size / 16);
-    const mat = new THREE.MeshStandardMaterial({ map: a.map, roughnessMap: a.rough, roughness: 1, metalness: 0.45, color: 0xa8a8bc,
+    const mat = new THREE.MeshStandardMaterial({ map: a.map, roughnessMap: a.rough, roughness: 1, metalness: 0.3, color: 0xa8a8bc,
       normalMap: a.normal, normalScale: new THREE.Vector2(0.45, 0.45) });
     const g = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
     g.rotation.x = -Math.PI / 2; g.receiveShadow = this.profile.shadows; g.name = 'ground';
@@ -161,10 +163,11 @@ export class World {
     lots.forEach((lot, i) => {
       const big = (lot.x1 - lot.x0) * (lot.z1 - lot.z0) > 300;
       let type = big ? pick(r, ['tower', 'tower', 'tech', 'resid']) : pick(r, ['resid', 'resid', 'shop', 'shop', 'tech', 'tower']);
-      const bar = isBar && i === 0;
+      const bar = isBar && i === 0, home = isBar && i === 1;
       if (bar) type = 'resid';
-      this.building(lot, type, r, { hollow: bar });
+      this.building(lot, type, r, { hollow: bar || home, keepDraw: home });
       if (bar) buildBar(this, lot);
+      if (home) buildHome(this, lot);                                  // logement du joueur, voisin du bar
     });
   }
 
@@ -181,7 +184,7 @@ export class World {
   onFace(f, along, out) { return f.nx ? [f.pos + f.nx * out, along] : [along, f.pos + f.nz * out]; }
   faceRy(f) { return f.nx ? f.nx * Math.PI / 2 : (f.nz > 0 ? 0 : Math.PI); }
 
-  building(lot, type, r, { hollow = false } = {}) {
+  building(lot, type, r, { hollow = false, keepDraw = false } = {}) {
     const w = lot.x1 - lot.x0, d = lot.z1 - lot.z0, x = (lot.x0 + lot.x1) / 2, z = (lot.z0 + lot.z1) / 2;
     const faces = this.streetFaces(lot), tint = pick(r, TINTS[type]), neon = pick(r, NEON);
     const k = { tower: 5 + Math.floor(r() * 9), resid: 2 + Math.floor(r() * 4), shop: 1 + Math.floor(r() * 2), tech: 3 + Math.floor(r() * 5) }[type];
@@ -191,7 +194,7 @@ export class World {
     if (!hollow) {
       this.box('store' + Math.floor(r() * 3), w, PODIUM, d, x, GROUND, z, { tile: [8, PODIUM] });
       this.solid(lot.x0, GROUND, lot.z0, lot.x1, H, lot.z1);
-    } else this.solid(lot.x0, GROUND + PODIUM, lot.z0, lot.x1, H, lot.z1);
+    } else { if (keepDraw) r(); this.solid(lot.x0, GROUND + PODIUM, lot.z0, lot.x1, H, lot.z1); }   // keepDraw : même tirage qu'un rez-de-chaussée plein, le reste du quartier ne bouge pas
     this.box('metal', w + 0.6, 0.5, d + 0.6, x, GROUND + PODIUM, z);
     // étages
     if (type === 'tower') {
@@ -333,7 +336,7 @@ export class World {
 
   beacon(x, y, z) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3040, toneMapped: false }));
-    m.position.set(x, y, z); this.scene.add(m);
+    m.position.set(x, y, z); this.scene.add(m); this.glowMats.push(m.material);
     const phase = (x * 7 + z * 3) % 2;
     this.animated.push((t) => { m.visible = ((t + phase) % 2) < 0.9; });
   }
@@ -386,7 +389,7 @@ export class World {
       }
     }
     lampAt.sort((a, b) => a.d - b.d).slice(0, this.profile.lights).forEach((l) => {
-      const p = new THREE.PointLight(l.col, 70, 26, 2); p.position.set(l.x, 5.9, l.z); this.scene.add(p); this.lampLights.push(p);
+      const p = new THREE.PointLight(l.col, 62, 26, 2); p.position.set(l.x, 5.9, l.z); this.scene.add(p); this.lampLights.push(p);
     });
     // distributeurs lumineux sur la place : [x, z, direction de la façade lumineuse]
     for (const [x, z, fx, fz, col] of [[-12.4, -7, 1, 0, NEON[1]], [12.4, 8, -1, 0, NEON[0]], [5, -12.4, 0, 1, NEON[2]]]) {
@@ -425,7 +428,8 @@ export class World {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.05, 8, 64), new THREE.MeshBasicMaterial({ color: 0xff2bd6, toneMapped: false }));
     ring.position.copy(holo.position); ring.rotation.x = Math.PI / 2;
     this.scene.add(holo, ring);
-    const glow = new THREE.PointLight(0x3af0ff, 110, 22, 2); glow.position.copy(holo.position); this.scene.add(glow);
+    const glow = new THREE.PointLight(0x3af0ff, 80, 22, 2); glow.position.copy(holo.position); this.scene.add(glow); this.glowLights.push({ l: glow, base: 80 });
+    this.glowMats.push(ring.material, holo.material);
     this.animated.push((t) => { holo.rotation.y = t * 0.6; holo.rotation.x = Math.sin(t * 0.4) * 0.3;
       ring.position.y = 3.4 + Math.sin(t * 1.3) * 0.4; ring.scale.setScalar(1 + Math.sin(t * 2) * 0.05); });
     // caisses (parcours de saut)
@@ -471,14 +475,24 @@ export class World {
   setNight(n) {
     if (Math.abs(n - this.night) < 0.004 && this._nightSet) return;
     this.night = n; this._nightSet = true;
-    for (const e of this.nightMats) e.m.emissiveIntensity = e.day + (e.night - e.day) * n;
-    this.streakMat.opacity = 0.08 + 0.24 * n;
-    this.farMat.color.setScalar(0.25 + 0.45 * n);
-    for (const l of this.lampLights) l.intensity = 70 * n;
-    if (this.billboards) for (const b of this.billboards) b.uniforms.uPower.value = 0.55 + 0.45 * n;
+    const g = this.glow;
+    for (const e of this.nightMats) e.m.emissiveIntensity = (e.day + (e.night - e.day) * n) * g;
+    this.streakMat.opacity = (0.06 + 0.18 * n) * g;
+    this.farMat.color.setScalar((0.25 + 0.45 * n) * (0.6 + 0.4 * g));
+    for (const l of this.lampLights) l.intensity = 62 * n * g;
+    if (this.billboards) for (const b of this.billboards) b.uniforms.uPower.value = (0.55 + 0.45 * n) * g;
+  }
+  /** Réglage « Intensité lumineuse » : néons, enseignes, fenêtres, lampadaires et lampes d'intérieur. 1 = plein éclat. */
+  setGlow(g) {
+    this.glow = g; this._nightSet = false; this.setNight(this.night ?? 1);
+    for (const k of ['neon', 'signs', 'blades']) this.mats[k].material.color.setScalar(g);
+    for (const m of this.glowMats) { m.userData.base ??= m.color.clone(); m.color.copy(m.userData.base).multiplyScalar(g); }
+    for (const e of this.glowLights) e.l.intensity = e.base * g;
+    this.home?.setMood(this.home.mood, g);
   }
 
   update(t, dt = 0, playerPos = null) {
+    this.playerPos = playerPos;
     for (const f of this.animated) f(t, dt, playerPos);
     if (this.billboards) for (const b of this.billboards) b.uniforms.uTime.value = t;
   }

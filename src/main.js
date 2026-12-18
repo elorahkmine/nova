@@ -16,7 +16,8 @@ import { CameraRig } from './camera/CameraRig.js';
 import { InputManager } from './input/InputManager.js';
 import { InteractionManager } from './interaction/InteractionManager.js';
 import { NpcManager } from './npc/NpcManager.js';
-import { Vehicle } from './vehicle/Vehicle.js';
+import { Vehicle, setVehicleGlow } from './vehicle/Vehicle.js';
+import { setAnisotropy } from './world/Textures.js';
 import { AudioManager } from './audio/AudioManager.js';
 import { UIManager } from './ui/UIManager.js';
 
@@ -33,7 +34,8 @@ async function boot() {
   const bus = new EventBus();
   const ui = new UIManager(settings, bus);
   const profileName = settings.resolvedProfile();
-  const profile = PROFILES[profileName];
+  const profile = settings.effective();                           // profil + réglages indépendants (ombres, textures)
+  setAnisotropy(profile.aniso); HumanAssets.aniso = profile.aniso;
 
   ui.progress(0.05, 'Moteur de rendu');
   const gfx = new Renderer(document.getElementById('view'), profile);
@@ -61,6 +63,13 @@ async function boot() {
   input.onCamToggle = () => { rig.toggle(); document.getElementById('btn-cam').classList.toggle('on', rig.firstPerson); };
   input.onZoom = (d) => { rig.zoom(d); settings.save(); };
   world.onDoor = () => audio.door();
+  // miroir : le corps reste visible dans le reflet, même en vue à la première personne
+  world.reflectShow = () => { const m = character.model; if (!m) return null; const v = m.visible; m.visible = true; return [m, v]; };
+  world.reflectHide = (s) => { if (s) s[0].visible = s[1]; };
+  // confort visuel : halo, exposition, reflets et éclat des néons se règlent à chaud
+  const applyFx = () => { gfx.bloomK = settings.bloom; gfx.glowK = settings.glow; gfx.exposureK = settings.exposure; gfx.reflK = settings.reflections; world.setGlow(settings.glow); setVehicleGlow(settings.glow); sky.refresh(); };
+  applyFx(); bus.on('settings:fx', applyFx);
+  const indoors = (p) => world.bar.inside(p) || world.home.inside(p);
 
   // --- état de jeu ---
   let clock = START_CLOCK;
@@ -89,6 +98,7 @@ async function boot() {
     if (typeof rec.clock === 'number') clock = rec.clock;
     if (rec.vehicle) { car.pos.set(rec.vehicle.x, 0, rec.vehicle.z); car.yaw = rec.vehicle.yaw; car.sync(); car.park(); }
   }
+  if (rec?.home?.mood) world.home.setMood(rec.home.mood);            // ambiance lumineuse du logement
   // --- apparence, tenues et personnages (chaque personnage = une sauvegarde indépendante) ---
   let look = normalizeLook(rec?.look), outfits = Array.isArray(rec?.outfits) ? rec.outfits.filter((o) => o && typeof o === 'object' && o.parts && typeof o.parts === 'object').slice(0, 8) : [], charName = rec?.name || 'Personnage';
   let bare = false;                                               // vestiaire, onglet lingerie : aperçu sans la tenue (rien n'est enregistré)
@@ -103,9 +113,11 @@ async function boot() {
     gfx.scene.remove(old.root); old.dispose?.(); player.character = character;
   };
   setLook(look);
-  const show = { yaw: 0, camYaw: 0, view: 'corps', zoom: 1 };
+  const show = { yaw: 0, camYaw: 0, view: 'corps', zoom: 1, place: null };   // place : dressing ou miroir d'où le vestiaire a été ouvert
+  // le personnage est décalé à gauche de l'écran (le panneau est à droite) : il se tourne vers la caméra, pas vers l'axe de visée
+  const lead = () => Math.atan(Math.tan(THREE.MathUtils.degToRad(gfx.camera.fov / 2)) * gfx.camera.aspect * 0.5);
   let saveTimer = 0; const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(), 500); };   // les curseurs n'écrivent pas la sauvegarde à chaque pixel
-  const showLight = new THREE.PointLight(0xfff0e0, 14, 7, 1.6); showLight.visible = false; gfx.scene.add(showLight);   // éclairage de cabine d'essayage
+  const showLight = new THREE.PointLight(0xffffff, 9, 7, 1.6); showLight.visible = false; gfx.scene.add(showLight);     // vestiaire : lumière blanche et douce pour juger couleurs et proportions
   const wardrobe = new WardrobeUI({
     getLook: () => look, setLook: (l) => { setLook(l); saveSoon(); }, setBare: (b) => { if (bare !== !!b) { bare = !!b; setLook(look); } }, zoom: (f) => { show.zoom = Math.min(1.7, Math.max(0.55, show.zoom * f)); },
     getOutfits: () => outfits, setOutfits: (o) => { outfits = o.slice(0, 8); save(); },
@@ -122,17 +134,21 @@ async function boot() {
       location.reload();
     },
     remove: (id) => (id === SLOT ? Promise.resolve() : saves.remove(id)),
-    onOpen: () => { if (player.seated) player.stand(); input.enabled = false; input.reset(); document.exitPointerLock?.(); show.camYaw = rig.yaw; show.yaw = rig.yaw + Math.PI; show.view = 'corps'; show.zoom = 1; showLight.visible = true; document.getElementById('hud').classList.add('showcase'); },
-    onClose: () => { showLight.visible = false; input.enabled = true; player.yaw = show.yaw; document.getElementById('hud').classList.remove('showcase'); save(); },
+    onOpen: () => { if (player.seated) player.stand(); input.enabled = false; input.reset(); document.exitPointerLock?.(); show.back = null;
+      if (show.place?.stand) { show.back = player.pos.clone(); player.pos.copy(show.place.stand); player.vel?.set(0, 0, 0); }   // on se place devant le dressing ou le miroir : la caméra tient dans la pièce
+      show.camYaw = show.place ? show.place.camYaw : rig.yaw; show.yaw = show.camYaw + Math.PI + lead(); show.view = 'corps'; show.zoom = 1; showLight.visible = true; showLight.intensity = show.place ? 5 : 9;
+      gfx.calm = true; sky.refresh(); document.getElementById('hud').classList.add('showcase'); },
+    onClose: () => { showLight.visible = false; gfx.calm = false; sky.refresh(); if (show.back) player.pos.copy(show.back); if (show.place) rig.yaw = show.camYaw; show.place = null; show.back = null; input.enabled = true; player.yaw = show.yaw; document.getElementById('hud').classList.remove('showcase'); save(); },
     rotate: (d) => { show.yaw += d; }, setView: (v) => { show.view = v; show.zoom = 1; },
+    face: (a) => { show.yaw = show.camYaw + Math.PI + lead() + a; },      // 0 = de face, π/2 = de profil, π = de dos
   });
-  const openWardrobe = (tab) => { if (driving) { ui.hint('Descendez du véhicule pour changer de tenue', 3000); return; } wardrobe.show(tab); };
+  const openWardrobe = (tab, place = null) => { if (driving) { ui.hint('Descendez du véhicule pour changer de tenue', 3000); return; } show.place = place; wardrobe.show(tab, !!place); };
   document.getElementById('btn-wardrobe').addEventListener('click', () => (wardrobe.open ? wardrobe.hide() : openWardrobe()));
 
   const snapshot = () => {
-    const p = driving ? driving.exitSpot() : player.pos;            // au volant : on enregistre la position à pied équivalente
+    const p = driving ? driving.exitSpot() : show.back || player.pos;   // vestiaire ouvert au dressing : on enregistre la place d'origine            // au volant : on enregistre la position à pied équivalente
     return { name: charName, look, outfits, position: { x: p.x, y: p.y, z: p.z }, yaw: player.yaw, camYaw: rig.yaw, cameraMode: rig.mode, clock,
-      vehicle: { x: car.pos.x, z: car.pos.z, yaw: car.yaw } };
+      vehicle: { x: car.pos.x, z: car.pos.z, yaw: car.yaw }, home: { mood: world.home.mood } };
   };
   const save = () => saves.save(SLOT, snapshot()).catch((e) => console.warn('[Save]', e));
   setInterval(save, 5000);
@@ -152,6 +168,7 @@ async function boot() {
 
   bus.on('ui:menu', (open) => { input.enabled = !open; audio.click(); if (open) { input.reset(); document.exitPointerLock?.(); } });
   bus.on('player:respawn', () => { if (driving) exitVehicle(); player.teleport(world.spawn); });
+  bus.on('player:home', () => { if (driving) exitVehicle(); if (player.seated) player.rise(); player.teleport(world.home.spawn, Math.PI / 2); rig.yaw = Math.PI / 2; ui.hint('Votre logement : le dressing et le miroir sont le long du mur', 6000); });
   bus.on('settings:profile', async () => { await save(); location.reload(); });
   bus.on('settings:volume', () => audio.applyVolumes());
 
@@ -188,7 +205,7 @@ async function boot() {
     } else {
       player.update(dt, input, rig.yaw, rig.firstPerson);
       if (player.pos.y < -20) player.teleport(world.spawn);          // filet de sécurité
-      if (character.stepped) audio.step(world.bar.inside(player.pos), player.speed > 4);
+      if (character.stepped) audio.step(indoors(player.pos), player.speed > 4);
       if (player.landed) audio.land();
       rig.update(dt, player, input.consumeLook(), world.colliders);
       const it = player.seated ? null : interactions.update(player.pos, rig.forward);
@@ -197,16 +214,20 @@ async function boot() {
         if (player.seated) player.rise();
         else if (it?.type === 'seat') { player.sit(it); audio.click(); }
         else if (it?.type === 'vehicle') enterVehicle(it.vehicle);
+        else if (it?.type === 'dressing') openWardrobe('tenue', it);   // on se change sur place, dans la pièce
+        else if (it?.type === 'mirror') openWardrobe('corps', it);
+        else if (it?.type === 'mood') { const m = world.home.nextMood(); world.home.setMood(m.id); audio.click(); ui.hint('Ambiance : ' + m.label, 2500); save(); }
       }
       focus = player.pos;
     }
-    const camPos = gfx.camera.position, indoor = world.bar.inside(camPos);
+    const camPos = gfx.camera.position, indoor = indoors(camPos);
     npcs.update(dt, player.pos, t);
     world.update(t, dt, player.pos);
     clock = (clock + dt * CLOCK_RATE) % 1440;
     sky.update(clock, focus, camPos);
     weather.update(t, camPos, dt, indoor);
-    audio.update(dt, { rain: weather.intensity, indoor: indoor ? 1 : 0, barDist: camPos.distanceTo(world.bar.door),
+    gfx.soft = world.home.inside(camPos);                              // chez soi : halo réduit, les murs clairs ne rayonnent pas
+    audio.update(dt, { rain: weather.intensity, indoor: indoor ? 1 : 0, inBar: world.bar.inside(camPos) ? 1 : 0, barDist: camPos.distanceTo(world.bar.door),
       doorOpen: world.barDoor.open, driving: !!driving, speed: driving ? driving.speed : 0, night: sky.night });
     const text = String(Math.floor(clock / 60)).padStart(2, '0') + ':' + String(Math.floor(clock % 60)).padStart(2, '0');
     if (text !== lastClock) ui.clock(lastClock = text);
