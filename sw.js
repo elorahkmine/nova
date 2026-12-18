@@ -1,6 +1,6 @@
 // Service worker de NOVA (portée : ce dossier uniquement).
 // Réseau d'abord pour toujours servir la dernière version ; copie locale si hors ligne.
-const CACHE = 'nova-v0.6.1';
+const CACHE = 'nova-v0.7.0-A';
 const CORE = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'vendor/three.module.min.js', 'vendor/addons/postprocessing/EffectComposer.js', 'vendor/addons/postprocessing/RenderPass.js',
   'vendor/addons/postprocessing/ShaderPass.js', 'vendor/addons/postprocessing/UnrealBloomPass.js', 'vendor/addons/postprocessing/OutputPass.js',
@@ -16,7 +16,7 @@ const CORE = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.p
   'src/player/PlayerController.js', 'src/camera/CameraRig.js', 'src/input/InputManager.js', 'src/ui/UIManager.js'];
 
 // coiffures, sourcils, cils, tenues, lingerie, chaussures : mis en copie locale en second, sans bloquer l'installation
-const PIECES = ['afro01','bob01','bob02','boots_ankle_f','boots_ankle_m','boots_hero','boots_heroine','boots_overknee','bra_bow','bra_lace','bra_plain','bra_sport','bra_top','braid01','brow001','brow002','brow003','brow004','brow006','brow008','brow010','brow012','female_casual01','female_casual02','female_elegant01','female_sport01','flats','hose_belt','hose_stockings','lash01','lash04','long01','male_casual01','male_casual02','male_casual03','male_casual04','male_casual05','male_casual06','male_elegant01','male_work01','panty_lace','panty_plain','panty_shorty','panty_sport','panty_tanga','ponytail01','shoes01','shoes02','shoes03','shoes04','shoes05','shoes06','short_mini','short01','short02','short03','short04'].map((n) => `assets/mh/tex/${n}.webp`);
+const PIECES = ['afro01','bob01','bob02','boots_ankle_f','boots_ankle_m','boots_hero','boots_heroine','boots_overknee','bra_bow','bra_crop','bra_lace','bra_plain','bra_seamless','bra_sport','bra_top','bra_triangle','braid01','brow001','brow002','brow003','brow004','brow006','brow008','brow010','brow012','female_casual01','female_casual02','female_elegant01','female_sport01','flats','hose_belt','hose_stockings','lash01','lash04','long01','male_casual01','male_casual02','male_casual03','male_casual04','male_casual05','male_casual06','male_elegant01','male_work01','panty_high','panty_lace','panty_plain','panty_seamless','panty_shorty','panty_sport','panty_tanga','ponytail01','pumps','pumps_low','shoes01','shoes02','shoes03','shoes04','shoes05','shoes06','short_ample','short_cyber','short_haut','short_mini','short01','short02','short03','short04'].map((n) => `assets/mh/tex/${n}.webp`);
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE).then(() => { c.addAll(PIECES).catch(() => {}); })).catch(() => {}).then(() => self.skipWaiting()));

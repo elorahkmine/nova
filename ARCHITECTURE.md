@@ -221,3 +221,15 @@ Ouvrir un bâtiment de plus = une ligne dans `VENUES`. Le tirage aléatoire du q
 | 9 autres immeubles (tours, résidences, ateliers) | Décoratifs — à ouvrir : club, hôtel, clinique, garage, arcade |
 
 Tests : `node tests/phase7.test.js`.
+
+## Ajouts de la version 0.7.0-A — stabilisation du personnage et de la garde-robe (phase A)
+
+| Fichier | Rôle |
+|---|---|
+| `src/character/Wardrobe.js` | Chaque coupe porte sa géométrie (`h` : ourlets en repères anatomiques, `a` : fin de manche, `n` : encolure ; `cutShape()`). `layers()` donne l'ordre des couches peintes ; `dress()` est la logique centrale de superposition : soutien-gorge lisse sous un haut opaque, culotte masquée sous un short modelé, bas masqués sous un pantalon. Aucune exception ailleurs dans le code. |
+| `src/character/Human.js` | `garmentAttributes()` calcule une fois par silhouette deux attributs de sommet : `nvG` (hauteur anatomique, position le long du bras, encolure) et `nvL` (trame des mailles autour de l'axe réel de chaque jambe). Le shader de peau dessine jusqu'à six couches (`uLay*`) à bords lissés. Les pièces portées sous des collants lisent la même trame à leur position de repos (`legAt`). Talons : `p.heel` incline le pied, l'appui au sol existant règle la hauteur. |
+| `tools/build-pieces.mjs` | Pièces générées depuis le corps (CC0) : `makeShort()` paramétré (4 coupes), `cutSurface()` + `writePiece()` (découpe d'une surface suivant un champ, lissage en membrane), `makeLingerie()`, `makePumps()`. |
+
+Reconstruction des pièces : `node tools/build-pieces.mjs <makehuman> <mpfb/data> <packs>` (sources CC0, voir `assets/mh/CREDITS.txt`).
+
+Tests : `node tests/phase8.test.js`.

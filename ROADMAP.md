@@ -7,13 +7,15 @@ Règles permanentes : personnages exclusivement adultes ; interactions intimes t
 activités criminelles entièrement fictives ; budget 0 € (aucun service ni contenu payant) ; les sauvegardes existantes
 restent lisibles d'une version à l'autre.
 
-## En jeu aujourd'hui (version 0.6.1)
+## En jeu aujourd'hui (version 0.7.0-A)
 
 - Quartier ouvert, cycle jour / nuit, météo, ambiance sonore.
 - Déplacement à pied (vue à la troisième et à la première personne), commandes tactiles et clavier.
 - Un bar, un commerce, une boutique de vêtements (cabine d'essayage) et un restaurant dans lesquels on entre ; des sièges, une voiture que l'on conduit.
 - Passants qui marchent dans le quartier (sans dialogue ni mémoire).
 - Créateur de personnages : morphologie, visage, teint, coiffures, maquillage, tenues, chaussures, lingerie modelée.
+- Garde-robe 0.7.0-A : quatre coupes de mini-short modelées (jean, taille haute cuir, ample, cyber à liserés lumineux), lingerie seamless (trois soutiens-gorge, deux culottes),
+  collants résille à mailles régulières, voile et plumetis, escarpins à talons hauts et petits talons (pied sur la pointe, appui au sol conservé).
 - Plusieurs personnages, tenues enregistrées, sauvegarde locale, code de transfert, fonctionnement hors ligne.
 - Logement du joueur (appartement voisin du bar) : dressing, armoires, grand miroir, lit, salon, baie vitrée, ambiance lumineuse au choix.
   On s'y change sur place : le dressing ouvre la garde-robe, le miroir ouvre la personnalisation complète.
@@ -96,5 +98,8 @@ Les étapes sont traitées une par une, dans cet ordre. Une étape n'est commenc
 
 ## Limites connues du créateur de personnages
 - Le maillage de corps est celui de MakeHuman : les visages restent moins détaillés qu'un jeu à gros budget.
-- Lingerie : cinq soutiens-gorge, cinq culottes, deux sous-vêtements pour la silhouette masculine, une paire de bas avec porte-jarretelles. D'autres modèles libres pourront être ajoutés.
-- Les pièces « près du corps » (onglet Tenue) sont dessinées sur la peau et non modelées.
+- Lingerie : huit soutiens-gorge, sept culottes, deux sous-vêtements pour la silhouette masculine, une paire de bas avec porte-jarretelles. D'autres modèles libres pourront être ajoutés.
+- Les pièces « près du corps » (onglet Tenue) sont dessinées sur la peau et non modelées, sauf les mini-shorts. Leurs ourlets suivent désormais des repères anatomiques (bords nets).
+- Résille : les mailles se déforment encore sur quelques centimètres à l'entrejambe (là où les deux jambes se rejoignent).
+- Escarpins : léger pli à la jonction de la pointe et de la tige sur le modèle à talons hauts. Relief de poitrine encore visible sous un haut court sur les fortes poitrines.
+- Cycle 0.7 : seule la phase A (stabilisation) est faite. Relations, activité bien-être, combat PvE, factions, progression : rien en jeu.

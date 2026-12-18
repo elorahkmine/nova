@@ -35,7 +35,7 @@ const GROUND = 0.15, N0 = { cut: 'aucun', mat: 'coton', color: '#101014' };
     const E = (fn, arg) => page.evaluate(fn, arg);
     const shot = async (n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `7-${profile}-${n}.png`) }); };
     const T = (name, cond, extra) => ok(`[${tag}] ${name}`, cond, extra);
-    T('démarrage, version 0.6.1', await E(() => NOVA.version) === '0.6.1' && await E(() => NOVA.profileName) === profile, await E(() => NOVA.version));
+    T('démarrage, version 0.6.1', /^0\.(6\.1|7\.)/.test(await E(() => NOVA.version)) && await E(() => NOVA.profileName) === profile, await E(() => NOVA.version));
 
     // --- outils de mesure, dans la page ---
     await E(() => {

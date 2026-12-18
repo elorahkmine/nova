@@ -2,7 +2,7 @@
 
 RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Projet indépendant.
 
-- Version : 0.6.1 (passe de correction : appui des pieds, cycle assis / debout, mains, porte battante, miroir, couches de vêtements, mini-short, trois commerces visitables)
+- Version : 0.7.0-A (phase A du cycle 0.7 — stabilisation du personnage et de la garde-robe : moteur de couches central, quatre coupes de mini-short, lingerie seamless, résille régulière, escarpins à talons). Les phases B à E (vie quotidienne, combat PvE, progression, monde vivant) ne sont pas commencées.
 - Ce qui existe et ce qui reste à faire : [ROADMAP.md](ROADMAP.md)
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)

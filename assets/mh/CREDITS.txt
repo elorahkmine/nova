@@ -51,6 +51,16 @@ panty_sport       punkduck_sport_briefs                       punkduck          
 panty_shorty      elvs_crude_bootyshorts                      Elvaerwyn             CC BY
 panty_tanga       elvs_lace_panty                             Elvaerwyn             CC BY
 short_mini        nova_mini_short                             NOVA (pièce générée)  CC0
+short_haut        nova_short_haut                             NOVA (pièce générée)  CC0
+short_ample       nova_short_ample                            NOVA (pièce générée)  CC0
+short_cyber       nova_short_cyber                            NOVA (pièce générée)  CC0
+pumps             nova_pumps                                  NOVA (pièce générée)  CC0
+pumps_low         nova_pumps_low                              NOVA (pièce générée)  CC0
+bra_seamless      nova_bra_seamless                           NOVA (pièce générée)  CC0
+bra_triangle      nova_bra_triangle                           NOVA (pièce générée)  CC0
+bra_crop          nova_bra_crop                               NOVA (pièce générée)  CC0
+panty_seamless    nova_brief_seamless                         NOVA (pièce générée)  CC0
+panty_high        nova_brief_high                             NOVA (pièce générée)  CC0
 hose_stockings    punkduck_french_lingerie_stockings          punkduck              CC BY 3.0
 hose_belt         punkduck_french_lingerie_suspender_belt     punkduck              CC BY 3.0
 boots_ankle_f     toigo_ankle_boots_female                    MRT                   CC0

@@ -32,7 +32,9 @@ const PIECES = [
   ['@underwear02/clothes/punkduck_bikini02_bra', 'bra_lace', 'bra'], ['@underwear02/clothes/elvs_bow_front_bra', 'bra_bow', 'bra'],
   ['@underwear01/clothes/wolgade_female_panties_01', 'panty_plain', 'panty'], ['@underwear02/clothes/punkduck_french_lingerie_mini_briefs', 'panty_lace', 'panty'],
   ['@underwear02/clothes/punkduck_sport_briefs', 'panty_sport', 'panty'], ['@underwear02/clothes/elvs_crude_bootyshorts', 'panty_shorty', 'panty'], ['@underwear02/clothes/elvs_lace_panty', 'panty_tanga', 'panty'],
-  ['#nova_mini_short', 'short_mini', 'short'],                                                                // vrai mini-short, généré ici à partir du corps (« # » = pièce produite par cet outil)
+  ['#nova_mini_short', 'short_mini', 'short'], ['#nova_short_haut', 'short_haut', 'short'], ['#nova_short_ample', 'short_ample', 'short'], ['#nova_short_cyber', 'short_cyber', 'short'],
+  ['#nova_pumps', 'pumps', 'shoes'], ['#nova_pumps_low', 'pumps_low', 'shoes'],
+  ['#nova_bra_seamless', 'bra_seamless', 'bra'], ['#nova_bra_triangle', 'bra_triangle', 'bra'], ['#nova_bra_crop', 'bra_crop', 'bra'], ['#nova_brief_seamless', 'panty_seamless', 'panty'], ['#nova_brief_high', 'panty_high', 'panty'],                                                                // vrai mini-short, généré ici à partir du corps (« # » = pièce produite par cet outil)
   ['@underwear02/clothes/punkduck_french_lingerie_stockings', 'hose_stockings', 'hose'], ['@underwear02/clothes/punkduck_french_lingerie_suspender_belt', 'hose_belt', 'belt'],
   ['@shoes01/clothes/toigo_ankle_boots_female', 'boots_ankle_f', 'shoes'], ['@shoes01/clothes/toigo_ankle_boots_male', 'boots_ankle_m', 'shoes'], ['@shoes01/clothes/toigo_ballet_flats', 'flats', 'shoes'],
   ['@shoes01/clothes/culturalibre_heroine_boots_1', 'boots_heroine', 'shoes'], ['@shoes01/clothes/culturalibre_hero_boots_1', 'boots_hero', 'shoes'], ['@shoes01/clothes/cortu_floppy_overknee_shoes', 'boots_overknee', 'shoes'],
@@ -119,7 +121,7 @@ function readClo(file) {
     if (a[0] === 'delete_verts') { mode = 'd'; continue; }
     if (/^[a-z]/i.test(a[0])) {
       const ax = ['x_scale', 'y_scale', 'z_scale'].indexOf(a[0]); if (ax >= 0) o.scale[ax] = [+a[1], +a[2], +a[3]];
-      else if (a[0] === 'obj_file') o.obj = a[1]; else if (a[0] === 'material') o.mat = a[1];
+      else if (a[0] === 'obj_file') o.obj = a[1]; else if (a[0] === 'heel_pitch') o.heel = +a[1]; else if (a[0] === 'material') o.mat = a[1];
       continue;
     }
     if (mode === 'v') o.refs.push(a.length >= 9 ? a.map(Number) : [+a[0], +a[0], +a[0], 1, 0, 0, 0, 0, 0]);
@@ -158,12 +160,12 @@ async function texture(src, name, size, { grey = false, q = 80, level = 185, sol
 const GEN = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-gen-'));
 /** Mini-short : deux jambes distinctes, ceinture, ourlets évasés. Le corps est découpé entre l'ourlet et la taille (arêtes nettes),
  *  puis décalé vers l'extérieur ; chaque sommet reste attaché à une arête du corps, comme dans un fichier .mhclo de MakeHuman. */
-async function makeShort(dir) {
+async function makeShort(dir, name, o) {
   fs.mkdirSync(dir, { recursive: true });
   const P = POS.f, N = NRM.f, own = new Set(boneIdx(/^(pelvis|thigh|spine_01|spine_02)/));
   const trunk = (v) => { let w = 0; for (let k = 0; k < 4; k++) if (own.has(bI[v * 4 + k])) w += bW[v * 4 + k]; return w >= 128; };
   let yc = Infinity; for (let v = 0; v < NBODY; v++) if (Math.abs(P[v * 3]) < 0.12 && trunk(v) && P[v * 3 + 1] < yc) yc = P[v * 3 + 1];
-  const yHem = yc - 0.6, yTop = yc + 2.05, yBand = yTop - 0.36, yTurn = yHem + 0.22;          // 6 cm de jambe sous l'entrejambe, taille 20 cm au-dessus
+  const yHem = yc - o.hem, yTop = yc + o.top, yBand = yTop - o.band, yTurn = yHem + 0.22;          // 6 cm de jambe sous l'entrejambe, taille 20 cm au-dessus
   const Y = (p) => P[p.a * 3 + 1] * (1 - p.t) + P[p.b * 3 + 1] * p.t, vtx = (v) => ({ a: v, b: v, t: 0 });
   const cross = (p, q, y) => {                                       // point d'une arête d'origine à la hauteur y
     let A, B;
@@ -185,7 +187,7 @@ async function makeShort(dir) {
   const vid = (p) => { const k = p.a + '_' + p.b + '_' + p.t.toFixed(5); let i = keyV.get(k); if (i !== undefined) return i;
     i = verts.length; keyV.set(k, i); const y = Y(p), n = [0, 1, 2].map((c) => lerp(N, p, c)), l = Math.hypot(...n) || 1;
     // épaisseur : toile à 8 mm de la peau, ceinture un peu plus forte, ourlet évasé (l'ouverture de jambe se détache de la cuisse)
-    const th = 0.08 + 0.03 * sm((y - yBand) / 0.08) + 0.09 * (1 - sm((y - yHem) / 0.5));
+    const th = o.base + 0.03 * sm((y - yBand) / 0.08) + o.flare * (1 - sm((y - yHem) / 0.5));
     verts.push([0, 1, 2].map((c) => lerp(P, p, c))); refs.push([p.a, p.b, p.a, 1 - p.t, p.t, 0, n[0] / l * th, n[1] / l * th * 0.4, n[2] / l * th]); return i; };
   let xmin = Infinity, xmax = -Infinity; for (const q of polys) for (const p of q) { const x = lerp(P, p, 0); if (x < xmin) xmin = x; if (x > xmax) xmax = x; }
   const uvs = [], faces = [], uvKey = new Map();
@@ -195,15 +197,19 @@ async function makeShort(dir) {
       const i = vid(p), k = i * 2 + (front ? 0 : 1); let t = uvKey.get(k); if (t === undefined) { t = uvs.length; uvKey.set(k, t); uvs.push([front ? 0.02 + 0.46 * u : 0.98 - 0.46 * u, 0.02 + 0.96 * v]); } return [i, t]; }));
   }
   fs.writeFileSync(path.join(dir, 'short.obj'), verts.map((v) => 'v ' + v.join(' ')).join('\n') + '\n' + uvs.map((u) => 'vt ' + u.join(' ')).join('\n') + '\n' + faces.map((f) => 'f ' + f.map(([a, b]) => (a + 1) + '/' + (b + 1)).join(' ')).join('\n') + '\n');
-  fs.writeFileSync(path.join(dir, 'nova_mini_short.mhclo'), '# author NOVA (pièce générée par tools/build-pieces.mjs)\n# license CC0\nname nova_mini_short\nobj_file short.obj\nmaterial short.mhmat\nverts 0\n' + refs.map((r) => r.join(' ')).join('\n') + '\n');
-  fs.writeFileSync(path.join(dir, 'short.mhmat'), 'name nova_mini_short\ndiffuseTexture short.png\n');
+  fs.writeFileSync(path.join(dir, name + '.mhclo'), '# author NOVA (pièce générée par tools/build-pieces.mjs)\n# license CC0\nname ' + name + '\nobj_file short.obj\nmaterial short.mhmat\nverts 0\n' + refs.map((r) => r.join(' ')).join('\n') + '\n');
+  fs.writeFileSync(path.join(dir, 'short.mhmat'), 'name ' + name + '\ndiffuseTexture short.png\n');
   // texture : gris clair (la teinte et la matière sont choisies en jeu) ; coutures, ceinture, passants, braguette, poches, ourlets
   const S = 512, px = Buffer.alloc(S * S * 4), at = (u, v) => ((Math.round((1 - v) * (S - 1)) * S) + Math.round(u * (S - 1))) * 4;
   let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i = 0; i < S * S; i++) { const y = 1 - Math.floor(i / S) / (S - 1), g = (y > 0.83 ? 196 : y < 0.1 ? 214 : 206) + (rnd() - 0.5) * 10; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g; px[i * 4 + 3] = 255; }
   const dot = (u, v, g, r = 1) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const uu = u + dx / S, vv = v + dy / S; if (uu < 0 || uu > 1 || vv < 0 || vv > 1) continue; const o = at(uu, vv); px[o] = px[o + 1] = px[o + 2] = g; } };
   const line = (u0, v0, u1, v1, g, r = 1, dash = 0) => { const n = Math.ceil(Math.hypot(u1 - u0, v1 - v0) * S * 1.5); for (let i = 0; i <= n; i++) { if (dash && Math.floor(i / dash) % 2) continue; dot(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * i / n, g, r); } };
-  const SEAM = 132, THREAD = 250;
+  const SEAM = 132, THREAD = 250, B = 1 - o.band / (o.top + o.hem);            // B : bas de la ceinture dans le dépliage
+  const acc = (u, v, r = 1) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const uu = u + dx / S, vv = v + dy / S; if (uu >= 0 && uu <= 1 && vv >= 0 && vv <= 1) px[at(uu, vv) + 3] = 0; } };   // liseré : repéré par la transparence, coloré et lumineux en jeu
+  const accLine = (u0, v0, u1, v1, r = 1) => { const n = Math.ceil(Math.hypot(u1 - u0, v1 - v0) * S * 1.5); for (let i = 0; i <= n; i++) acc(u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * i / n, r); };
+  const fillBand = (v0, v1, f) => { for (let y = Math.round((1 - v1) * (S - 1)); y <= Math.round((1 - v0) * (S - 1)); y++) for (let x = 0; x < S; x++) { const o4 = (y * S + x) * 4, g = f(x, y); px[o4] = px[o4 + 1] = px[o4 + 2] = g; } };
+  if (o.style === 'jean') {
   for (const [u0, u1] of [[0.02, 0.48], [0.52, 0.98]]) {
     line(u0, 0.83, u1, 0.83, SEAM, 1); line(u0, 0.85, u1, 0.85, THREAD, 0, 5); line(u0, 0.965, u1, 0.965, THREAD, 0, 5);      // ceinture
     line(u0, 0.1, u1, 0.1, SEAM, 1); line(u0, 0.075, u1, 0.075, THREAD, 0, 5); line(u0, 0.045, u1, 0.045, THREAD, 0, 5);       // ourlet retourné
@@ -215,10 +221,215 @@ async function makeShort(dir) {
   for (const s of [-1, 1]) for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI / 2; dot(0.25 + s * (0.215 - 0.13 * Math.cos(a)), 0.83 - 0.3 * Math.sin(a), i % 3 ? THREAD : 206, 0); }                             // poches avant
   for (const c of [0.635, 0.865]) { const w = 0.07; line(c - w, 0.74, c + w, 0.74, THREAD, 0, 5); line(c - w, 0.74, c - w, 0.46, THREAD, 0, 5); line(c + w, 0.74, c + w, 0.46, THREAD, 0, 5); line(c - w, 0.46, c, 0.4, THREAD, 0, 5); line(c + w, 0.46, c, 0.4, THREAD, 0, 5); }   // poches arrière
   line(0.75, 0.83, 0.75, 0.3, SEAM, 1); line(0.52, 0.8, 0.75, 0.75, THREAD, 0, 5); line(0.98, 0.8, 0.75, 0.75, THREAD, 0, 5);                                                                                             // couture du dos et empiècement
+  } else if (o.style === 'cuir') {                                   // taille haute : large ceinture à boucle, fermeture devant, pinces dans le dos
+    fillBand(B, 0.985, () => 150 + (rnd() - 0.5) * 8);
+    for (const [u0, u1] of [[0.02, 0.48], [0.52, 0.98]]) { line(u0, B, u1, B, 96, 1); line(u0, 0.985, u1, 0.985, 96, 1); line(u0, B + 0.012, u1, B + 0.012, 226, 0, 4); line(u0, 0.972, u1, 0.972, 226, 0, 4);
+      line(u0, 0.07, u1, 0.07, SEAM, 1); line(u0, 0.05, u1, 0.05, THREAD, 0, 5); line(u0, 0.02, u0, 0.98, SEAM, 1); line(u1, 0.02, u1, 0.98, SEAM, 1); }
+    { const c = (B + 0.985) / 2, hw = 0.04, hh = (0.985 - B) / 2 + 0.008; for (const r of [0, 1, 2]) { const q = r / S; line(0.25 - hw + q, c - hh + q, 0.25 + hw - q, c - hh + q, 246, 0); line(0.25 - hw + q, c + hh - q, 0.25 + hw - q, c + hh - q, 246, 0); line(0.25 - hw + q, c - hh + q, 0.25 - hw + q, c + hh - q, 246, 0); line(0.25 + hw - q, c - hh + q, 0.25 + hw - q, c + hh - q, 246, 0); }
+      line(0.25 - hw, c, 0.25 + hw * 0.4, c, 246, 1); for (const u of [0.32, 0.345, 0.37]) dot(u, c, 70, 1); }
+    line(0.25, B, 0.25, 0.3, SEAM, 1); line(0.262, B, 0.262, 0.34, THREAD, 0, 4);
+    for (const u of [0.11, 0.39, 0.62, 0.88]) { for (let k = -3; k <= 3; k++) line(u + k / S, B - 0.01, u + k / S, 0.995, 120, 0); }
+    for (const c of [0.66, 0.84]) line(c, B, c + (c < 0.75 ? 0.012 : -0.012), B - 0.3, SEAM, 0); line(0.75, B, 0.75, 0.3, SEAM, 1);
+  } else if (o.style === 'ample') {                                  // short souple : ceinture élastique froncée, cordon, plis
+    fillBand(B, 1, (x) => (Math.floor(x / 5) % 2 ? 190 : 218) + (rnd() - 0.5) * 6);
+    for (const [u0, u1] of [[0.02, 0.48], [0.52, 0.98]]) { line(u0, B, u1, B, SEAM, 1); line(u0, 0.07, u1, 0.07, SEAM, 0); line(u0, 0.055, u1, 0.055, THREAD, 0, 5); line(u0, 0.02, u0, 0.98, SEAM, 1); line(u1, 0.02, u1, 0.98, SEAM, 1); }
+    for (const sg of [-1, 1]) { line(0.25 + sg * 0.012, B + 0.03, 0.25 + sg * 0.03, B - 0.2, 240, 1); dot(0.25 + sg * 0.03, B - 0.2, 150, 2); }
+    for (const u of [0.1, 0.18, 0.32, 0.4, 0.6, 0.68, 0.82, 0.9]) for (let i = 0; i <= 60; i++) { const v = 0.1 + (B - 0.14) * i / 60, g = 186 + 20 * Math.abs(i / 30 - 1); dot(u + 0.004 * Math.sin(i / 7), v, g, 0); }
+    line(0.25, B, 0.25, 0.42, SEAM, 0); line(0.75, B, 0.75, 0.32, SEAM, 0);
+  } else if (o.style === 'cyber') {                                  // empiècements techniques et liserés lumineux
+    fillBand(B, 1, () => 168 + (rnd() - 0.5) * 8);
+    for (const [u0, u1] of [[0.02, 0.48], [0.52, 0.98]]) { line(u0, B, u1, B, 110, 1); accLine(u0, B - 0.022, u1, B - 0.022, 1); accLine(u0, 0.1, u1, 0.1, 1); line(u0, 0.075, u1, 0.075, 120, 1);
+      accLine(u0 + 0.035, 0.1, u0 + 0.035, B - 0.022, 1); accLine(u1 - 0.035, 0.1, u1 - 0.035, B - 0.022, 1); line(u0, 0.02, u0, 0.98, SEAM, 1); line(u1, 0.02, u1, 0.98, SEAM, 1); }
+    for (const sg of [-1, 1]) { line(0.25 + sg * 0.05, B, 0.25 + sg * 0.17, 0.1, 120, 1); line(0.25 + sg * 0.062, B, 0.25 + sg * 0.182, 0.1, 232, 0, 4); accLine(0.75 + sg * 0.06, B - 0.022, 0.75 + sg * 0.19, 0.42, 1); }
+    line(0.25, B, 0.25, 0.4, 110, 1); for (let i = 0; i < 9; i++) line(0.243, B - 0.03 - i * 0.045, 0.257, B - 0.03 - i * 0.045, 236, 0);
+    for (const c of [0.12, 0.38]) { for (const r of [0, 1]) { line(c - 0.04, 0.5 - r / S, c + 0.04, 0.5 - r / S, 110, 0); line(c - 0.04, 0.34, c + 0.04, 0.34, 110, 0); line(c - 0.04, 0.34, c - 0.04, 0.5, 110, 0); line(c + 0.04, 0.34, c + 0.04, 0.5, 110, 0); } line(c - 0.03, 0.485, c + 0.03, 0.485, 236, 0, 3); }
+    line(0.75, B, 0.75, 0.3, 110, 1);
+  }
   await sharp(px, { raw: { width: S, height: S, channels: 4 } }).png().toFile(path.join(dir, 'short.png'));
   return { verts: verts.length, faces: faces.length, yc, yHem, yTop };
 }
-console.log('mini-short généré :', JSON.stringify(await makeShort(path.join(GEN, 'nova_mini_short'))));
+
+
+
+// ---------- découpe générique : n'importe quelle forme taillée dans la surface du corps ----------
+// Un point de la surface = combinaison de trois sommets du corps (comme une ligne « verts » d'un .mhclo). Chaque triangle du corps est
+// subdivisé puis coupé le long de la ligne où `field` s'annule : le bord obtenu est net, quelle que soit la finesse du maillage du corps.
+const JP = (n) => { const l = HH.bones.find((b) => b.name === n).head, o = [0, 0, 0]; for (const v of l) for (let k = 0; k < 3; k++) o[k] += POS.f[v * 3 + k] / l.length; return o; };
+const WOF = (re) => { const set = new Set(boneIdx(re)), o = new Float32Array(NBODY); for (let v = 0; v < NBODY; v++) { let w = 0; for (let k = 0; k < 4; k++) if (set.has(bI[v * 4 + k])) w += bW[v * 4 + k]; o[v] = w / 255; } return o; };
+const SM = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+function cutSurface({ field, sub = 1, levels = [0] }) {
+  const P = POS.f, N = NRM.f;
+  const mk = (ids, ws) => { const m = new Map(); ids.forEach((v, i) => { if (ws[i] > 1e-7) m.set(v, (m.get(v) || 0) + ws[i]); }); const e = [...m.entries()].sort((a, b) => a[0] - b[0]); return { v: e.map((q) => q[0]), w: e.map((q) => q[1]) }; };
+  const mix = (p, q, t) => mk([...p.v, ...q.v], [...p.w.map((w) => w * (1 - t)), ...q.w.map((w) => w * t)]);
+  const at = (arr, p, k) => { let o = 0; for (let i = 0; i < p.v.length; i++) o += arr[p.v[i] * 3 + k] * p.w[i]; return o; };
+  const pos = (p) => [at(P, p, 0), at(P, p, 1), at(P, p, 2)], nrm = (p) => { const n = [at(N, p, 0), at(N, p, 1), at(N, p, 2)], l = Math.hypot(...n) || 1; return n.map((x) => x / l); };
+  const sc = (arr, p) => { let o = 0; for (let i = 0; i < p.v.length; i++) o += arr[p.v[i]] * p.w[i]; return o; };
+  const F = (p) => { if (p.f === undefined) p.f = field(pos(p), p, sc); return p.f; };
+  const clip = (poly, c, above) => { const out = [];
+    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], fp = F(p) - c, fq = F(q) - c, ip = above ? fp >= 0 : fp <= 0, iq = above ? fq >= 0 : fq <= 0;
+      if (ip) out.push(p);
+      if (ip !== iq) { let t0 = 0, t1 = 1, f0 = fp, f1 = fq, m = null; for (let n = 0; n < 4; n++) { const t = t0 + (t1 - t0) * (f0 / (f0 - f1)); m = mix(p, q, t); const fm = F(m) - c; if ((fm >= 0) === (f0 >= 0)) { t0 = t; f0 = fm; } else { t1 = t; f1 = fm; } if (Math.abs(fm) < 1e-4) break; } m.f = c; out.push(m); } }
+    return out.length >= 3 ? out : null; };
+  const polys = [];
+  const emit = (tri) => { for (let k = 0; k < levels.length; k++) { let q = clip(tri, levels[k], true); if (q && k + 1 < levels.length) q = clip(q, levels[k + 1], false); if (q) polys.push(q); } };
+  // subdivision conforme : une arête est coupée en deux dès qu'une de ses extrémités est proche du bord de la pièce ; le cœur garde le maillage du corps
+  // (les deux triangles voisins d'une arête prennent la même décision : aucune fente entre zones fines et zones larges)
+  const fine = (p) => F(p) < 0.5;
+  for (let t = 0; t < IDX.length; t += 3) {
+    const tri = [RV[IDX[t]], RV[IDX[t + 1]], RV[IDX[t + 2]]]; if (tri.some((v) => v >= NBODY)) continue;
+    const [a, b, c] = tri.map((v) => mk([v], [1])); if (F(a) < -0.6 && F(b) < -0.6 && F(c) < -0.6) continue;   // loin de la pièce
+    const fa = fine(a), fb = fine(b), fc = fine(c), ab = sub && (fa || fb) ? mix(a, b, 0.5) : null, bc = sub && (fb || fc) ? mix(b, c, 0.5) : null, ca = sub && (fc || fa) ? mix(c, a, 0.5) : null;
+    const n = (ab ? 1 : 0) + (bc ? 1 : 0) + (ca ? 1 : 0);
+    if (n === 0) emit([a, b, c]);
+    else if (n === 3) { emit([a, ab, ca]); emit([ab, b, bc]); emit([ca, bc, c]); emit([ab, bc, ca]); }
+    else if (n === 2) { const [x, y, z, xy, yz] = !ca ? [a, b, c, ab, bc] : !ab ? [b, c, a, bc, ca] : [c, a, b, ca, ab]; emit([xy, y, yz]); emit([x, xy, yz]); emit([x, yz, z]); }
+    else { const [x, y, z, xy] = ab ? [a, b, c, ab] : bc ? [b, c, a, bc] : [c, a, b, ca]; emit([x, xy, z]); emit([xy, y, z]); }
+  }
+  return { polys, pos, nrm, F };
+}
+/** Écrit une pièce générée (obj + mhclo + mhmat + texture). `offset(p, f, n, x)` : décalage du sommet par rapport à la peau (dm) ; `paint` : dessin de la texture. */
+async function writePiece(name, { polys, pos, nrm, F }, { offset, paint, size = 256, extra = null, smooth = 0, head = '', skin = null }) {
+  const dir = path.join(GEN, name); fs.mkdirSync(dir, { recursive: true });
+  const keyV = new Map(), verts = [], refs = [];
+  const vid = (p) => { const k = p.v.join('_') + ':' + p.w.map((w) => w.toFixed(5)).join('_'); let i = keyV.get(k); if (i !== undefined) return i;
+    i = verts.length; keyV.set(k, i); const x = pos(p), o = offset(p, F(p), nrm(p), x), v = [p.v[0], p.v[1] ?? p.v[0], p.v[2] ?? p.v[0]], w = [p.w[0], p.w[1] ?? 0, p.w[2] ?? 0];
+    verts.push(x); refs.push([...v, ...w, ...o]); return i; };
+  let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (const q of polys) for (const p of q) { const x = pos(p); for (const k of [0, 1]) { if (x[k] < lo[k]) lo[k] = x[k]; if (x[k] > hi[k]) hi[k] = x[k]; } }
+  const uvs = [], faces = [], uvKey = new Map();
+  for (const q of polys) {
+    let nz = 0; for (const p of q) nz += nrm(p)[2]; const front = nz >= 0;
+    faces.push(q.map((p) => { const x = pos(p), u = (x[0] - lo[0]) / (hi[0] - lo[0]), v = (x[1] - lo[1]) / (hi[1] - lo[1]);
+      const i = vid(p), k = i * 2 + (front ? 0 : 1); let t = uvKey.get(k); if (t === undefined) { t = uvs.length; uvKey.set(k, t); uvs.push([front ? 0.02 + 0.46 * u : 0.98 - 0.46 * u, 0.02 + 0.96 * v]); } return [i, t]; }));
+  }
+  if (smooth) {                                                      // tissu tendu : la pièce ne moule pas chaque détail du corps (elle reste à l'extérieur de la peau, bords inchangés)
+    const n = verts.length, nb = Array.from({ length: n }, () => new Set()), X = refs.map((r, i) => [verts[i][0] + r[6], verts[i][1] + r[7], verts[i][2] + r[8]]), NR = new Array(n), FF = new Float32Array(n), TH = new Float32Array(n);
+    for (const q of polys) q.forEach((p, k) => { const a = vid(p), b = vid(q[(k + 1) % q.length]); nb[a].add(b); nb[b].add(a); NR[a] = nrm(p); FF[a] = F(p); });
+    for (let i = 0; i < n; i++) TH[i] = (X[i][0] - verts[i][0]) * NR[i][0] + (X[i][1] - verts[i][1]) * NR[i][1] + (X[i][2] - verts[i][2]) * NR[i][2];
+    for (let it = 0; it < smooth; it++) {
+      const Y = X.map((x, i) => { const k = SM((FF[i] - 0.05) / 0.25); if (!k || !nb[i].size) return x; const a = [0, 0, 0]; for (const j of nb[i]) for (let c = 0; c < 3; c++) a[c] += X[j][c] / nb[i].size; return x.map((v, c) => v + (a[c] - v) * k); });
+      for (let i = 0; i < n; i++) { const d = (Y[i][0] - verts[i][0]) * NR[i][0] + (Y[i][1] - verts[i][1]) * NR[i][1] + (Y[i][2] - verts[i][2]) * NR[i][2]; const lim = TH[i] - 0.055 * SM((FF[i] - 0.15) / 0.3); if (d < lim) for (let c = 0; c < 3; c++) Y[i][c] += NR[i][c] * (lim - d); X[i] = Y[i]; }   // au cœur de la pièce, la peau est rentrée de 7 mm (ou retirée) : le tissu peut gommer les petits reliefs
+    }
+    for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) refs[i][6 + c] = X[i][c] - verts[i][c];
+  }
+  if (extra) extra({ verts, refs, uvs, faces });                      // géométrie ajoutée (talon, semelle…)
+  if (skin) fs.writeFileSync(path.join(dir, 'skin.json'), JSON.stringify(refs.map((r, i) => skin([verts[i][0] + r[6], verts[i][1] + r[7], verts[i][2] + r[8]], verts[i]))));
+  fs.writeFileSync(path.join(dir, 'piece.obj'), verts.map((v) => 'v ' + v.join(' ')).join('\n') + '\n' + uvs.map((u) => 'vt ' + u.join(' ')).join('\n') + '\n' + faces.map((f) => 'f ' + f.map(([a, b]) => (a + 1) + '/' + (b + 1)).join(' ')).join('\n') + '\n');
+  fs.writeFileSync(path.join(dir, name + '.mhclo'), '# author NOVA (pièce générée par tools/build-pieces.mjs)\n# license CC0\nname ' + name + '\nobj_file piece.obj\nmaterial piece.mhmat\n' + head + 'verts 0\n' + refs.map((r) => r.join(' ')).join('\n') + '\n');
+  fs.writeFileSync(path.join(dir, 'piece.mhmat'), 'name ' + name + '\ndiffuseTexture piece.png\n');
+  const S = size, px = Buffer.alloc(S * S * 4); let seed = 11; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < S * S; i++) { const g = paint ? paint((i % S) / (S - 1), 1 - Math.floor(i / S) / (S - 1), rnd) : 222 + (rnd() - 0.5) * 5; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g; px[i * 4 + 3] = 255; }
+  await sharp(px, { raw: { width: S, height: S, channels: 4 } }).png().toFile(path.join(dir, 'piece.png'));
+  console.log(name, 'généré :', verts.length, 'sommets,', faces.length, 'faces');
+}
+
+/** Escarpins : coque taillée dans la surface du pied (décolleté ouvert sur le cou-de-pied, bout fermé et affiné, semelle continue) + talon.
+ *  Le pied est porté sur la pointe : `heel_pitch` est l'inclinaison que le jeu donne à l'os du pied ; le talon, penché au repos, est alors vertical. */
+async function makePumps(name, h) {
+  const P = POS.f, fw = WOF(/^(foot|ball)_/), A = JP('foot_l'), B = JP('ball_l');
+  let y0 = Infinity, zH = Infinity, zT = -Infinity; for (let v = 0; v < NBODY; v++) if (fw[v] > 0.5) { const y = P[v * 3 + 1], z = P[v * 3 + 2]; if (y < y0) y0 = y; if (z < zH) zH = z; if (z > zT) zT = z; }
+  const U = (z) => (z - zH) / (zT - zH), SOLE = 0.06, CAP = 0.69;   // CAP : début du bout fermé (la coque taillée dans le pied s'arrête là, avant les orteils)
+  // enveloppe du bout : autour du centre de l'avant-pied, la distance la plus grande dans chaque direction (les orteils ne marquent pas le cuir)
+  const toe = { 1: [], '-1': [] }, C = { 1: [0, 0, 0], '-1': [0, 0, 0] }, heelC = { 1: [0, 0, 0, 0], '-1': [0, 0, 0, 0] };
+  for (let v = 0; v < NBODY; v++) if (fw[v] > 0.5) { const sg = P[v * 3] >= 0 ? 1 : -1, u = U(P[v * 3 + 2]); if (u > 0.6) toe[sg].push(v); if (u < 0.22 && P[v * 3 + 1] - y0 < 0.3) { heelC[sg][0] += P[v * 3]; heelC[sg][3]++; } }
+  for (const sg of [1, -1]) { for (const v of toe[sg]) for (let k = 0; k < 3; k++) C[sg][k] += P[v * 3 + k] / toe[sg].length; heelC[sg] = [heelC[sg][0] / heelC[sg][3], y0 - SOLE, zH + 0.4]; }
+    const field = (x, p, sc) => { const u = U(x[2]), cutH = u < 0.6 ? 0.3 + 0.22 * SM((0.3 - u) / 0.3) : 0.3 + 4 * SM((u - 0.6) / 0.09); return Math.min((sc(fw, p) - 0.5) * 3, cutH - (x[1] - y0), (CAP + 0.035 - u) * (zT - zH)); };
+  const offset = (p, f, n, x) => {
+    const sg = x[0] >= 0 ? 1 : -1, u = U(x[2]), under = SM((-n[1] - 0.45) / 0.35), th = (0.03 + 0.03 * under) * (1 - 0.8 * SM((u - CAP + 0.05) / 0.06)); let t = [x[0] + n[0] * th, x[1] + n[1] * th, x[2] + n[2] * th];
+    t[1] += (y0 - SOLE - t[1]) * under * SM((0.5 - (x[1] - y0)) / 0.3);                                                // semelle plane, d'un seul tenant sous la cambrure
+    return [t[0] - x[0], t[1] - x[1], t[2] - x[2]];
+  };
+  // inclinaison : le dessous du talon doit se trouver à `h` au-dessus de la semelle de l'avant-pied, qui reste à plat
+  const rise = (a) => { const c = Math.cos(a), sn = Math.sin(a), ry = (y, z) => y * c - z * sn; return ry(heelC[1][1] - A[1], heelC[1][2] - A[2]) - ry(B[1] - A[1], B[2] - A[2]) + (B[1] - (y0 - SOLE)); };
+  let a0 = 0, a1 = 1.1; for (let i = 0; i < 40; i++) { const m = (a0 + a1) / 2; if (rise(m) < h) a0 = m; else a1 = m; } const pitch = (a0 + a1) / 2;
+  const extra = ({ verts, refs, uvs, faces }) => {
+    const uv = uvs.length; uvs.push([0.25, 0.01]); const uvTop = uvs.length; uvs.push([0.25, 0.5]);
+    // bout fermé : anneaux posés sur l'enveloppe convexe de l'avant-pied (les orteils ne marquent pas le cuir), resserrés en amande vers la pointe
+    const hull = (pts) => { pts = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+      for (const q of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); } for (const q of [...pts].reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+      return lo.slice(0, -1).concat(up.slice(0, -1)); };
+    const reach = (H, c, d) => { let r = 0; for (let i = 0; i < H.length; i++) { const a = H[i], b = H[(i + 1) % H.length], ex = b[0] - a[0], ey = b[1] - a[1], den = d[0] * ey - d[1] * ex; if (Math.abs(den) < 1e-9) continue;
+      const t = ((a[0] - c[0]) * ey - (a[1] - c[1]) * ex) / den, w = ((a[0] - c[0]) * d[1] - (a[1] - c[1]) * d[0]) / den; if (t > r && w >= -1e-6 && w <= 1 + 1e-6) r = t; } return r; };
+    for (const sg of [1, -1]) {
+      const FV = []; for (let v = 0; v < NBODY; v++) if (fw[v] > 0.5 && (P[v * 3] >= 0 ? 1 : -1) === sg) FV.push(v);
+      const zc0 = zH + (CAP - 0.03) * (zT - zH), z1 = zT - 0.32, zEnd = zT + 0.2, K = 9, M = 16, base = verts.length, cy = y0 + 0.13;
+      const near = (q) => { let vr = -1, bd = Infinity; for (const v of toe[sg]) { const d = Math.hypot(P[v * 3] - q[0], P[v * 3 + 1] - q[1], P[v * 3 + 2] - q[2]); if (d < bd) { bd = d; vr = v; } } return vr; };
+      const add = (q) => { const vr = near(q); verts.push([P[vr * 3], P[vr * 3 + 1], P[vr * 3 + 2]]); refs.push([vr, vr, vr, 1, 0, 0, q[0] - P[vr * 3], q[1] - P[vr * 3 + 1], q[2] - P[vr * 3 + 2]]); };
+      for (let k = 0; k < K; k++) {
+        const z = zc0 + (zEnd - zc0) * k / K, zs = Math.min(z, z1), sl = FV.filter((v) => Math.abs(P[v * 3 + 2] - zs) < 0.16 || (z >= z1 && P[v * 3 + 2] > z1 - 0.1));
+        let cx = 0; for (const v of sl) cx += P[v * 3] / sl.length; const H = hull(sl.map((v) => [P[v * 3], P[v * 3 + 1]])), sc = z > z1 ? Math.pow(1 - Math.pow((z - z1) / (zEnd - z1), 2), 0.6) : 1;
+        for (let m = 0; m < M; m++) { const an = m / M * Math.PI * 2, d = [Math.cos(an), Math.sin(an)], r = (reach(H, [cx, cy], d) + 0.035 + 0.035 * Math.max(0, 1 - k / 2)) * sc; /* premier anneau plus large : il coiffe le bord de la coque */ let y = cy + d[1] * r; if (d[1] < -0.3 || y < y0 - SOLE) y = y0 - SOLE + (1 - sc) * 0.05; add([cx + d[0] * r, y, z]); }
+      }
+      { let cx = 0; for (const v of toe[sg]) if (P[v * 3 + 2] > z1) cx += P[v * 3]; let n = toe[sg].filter((v) => P[v * 3 + 2] > z1).length; add([cx / n, y0 + 0.02, zEnd]); }
+      for (let k = 0; k + 1 < K; k++) for (let m = 0; m < M; m++) { const j = (m + 1) % M, t = Math.sin((m + 0.5) / M * Math.PI * 2) < -0.3 ? uv : uvTop; faces.push([[base + k * M + m, t], [base + k * M + j, t], [base + (k + 1) * M + j, t], [base + (k + 1) * M + m, t]]); }
+      for (let m = 0; m < M; m++) faces.push([[base + (K - 1) * M + m, uvTop], [base + (K - 1) * M + (m + 1) % M, uvTop], [base + K * M, uvTop]]);
+    }
+    for (const sg of [1, -1]) {
+      const Hc = heelC[sg]; let vr = -1, bd = Infinity; for (let v = 0; v < NBODY; v++) if (fw[v] > 0.5) { const d = Math.hypot(P[v * 3] - Hc[0], P[v * 3 + 1] - Hc[1], P[v * 3 + 2] - Hc[2]); if (d < bd) { bd = d; vr = v; } }
+      const d = [0, -Math.cos(pitch), Math.sin(pitch)], e2 = [0, d[2], -d[1]], SEG = 10, prof = [[-0.05, 0.19], [0.1, 0.15], [0.3, 0.09], [0.65, 0.062], [1, 0.05]], base = verts.length;
+      const add = (q) => { verts.push([P[vr * 3], P[vr * 3 + 1], P[vr * 3 + 2]]); refs.push([vr, vr, vr, 1, 0, 0, q[0] - P[vr * 3], q[1] - P[vr * 3 + 1], q[2] - P[vr * 3 + 2]]); };
+      for (const [t, r] of prof) for (let i = 0; i < SEG; i++) { const an = i / SEG * Math.PI * 2, cx = Math.cos(an) * r, cz = Math.sin(an) * r * (t < 0.1 ? 1.25 : 1); add([Hc[0] + cx, Hc[1] + d[1] * t * h + e2[1] * cz, Hc[2] + d[2] * t * h + e2[2] * cz]); }
+      add([Hc[0], Hc[1] + d[1] * h, Hc[2] + d[2] * h]);
+      for (let k = 0; k + 1 < prof.length; k++) for (let i = 0; i < SEG; i++) { const j = (i + 1) % SEG; faces.push([[base + k * SEG + i, uv], [base + k * SEG + j, uv], [base + (k + 1) * SEG + j, uv], [base + (k + 1) * SEG + i, uv]]); }
+      for (let i = 0; i < SEG; i++) faces.push([[base + (prof.length - 1) * SEG + i, uv], [base + (prof.length - 1) * SEG + (i + 1) % SEG, uv], [base + prof.length * SEG, uv]]);
+    }
+  };
+  // coque rigide : l'arrière suit l'os du pied, le bout celui de l'avant-pied ; la semelle plie entre les deux, sous l'articulation des orteils
+  const iF = { 1: HH.bones.findIndex((b) => b.name === 'foot_l'), '-1': HH.bones.findIndex((b) => b.name === 'foot_r') }, iB = { 1: HH.bones.findIndex((b) => b.name === 'ball_l'), '-1': HH.bones.findIndex((b) => b.name === 'ball_r') }, uB = U(B[2]);
+  const skin = (x) => { const sg = x[0] >= 0 ? 1 : -1, k = SM((U(x[2]) - (uB - 0.09)) / 0.18); return k <= 0.004 ? [[iF[sg], 1]] : k >= 0.996 ? [[iB[sg], 1]] : [[iF[sg], 1 - k], [iB[sg], k]]; };
+  await writePiece(name, cutSurface({ field, levels: [0, 0.1] }), { offset, extra, skin, smooth: 3, head: 'heel_pitch ' + pitch.toFixed(4) + '\n', paint: (u, v, rnd) => v < 0.07 ? 74 + (rnd() - 0.5) * 6 : 226 + (rnd() - 0.5) * 3 });
+  console.log(name, ': talon', (h * 10).toFixed(1), 'cm, inclinaison du pied', (pitch * 180 / Math.PI).toFixed(1), '°');
+}
+
+/** Lingerie seamless : soutiens-gorge et culottes sans couture, bords fins collés à la peau, taillés par des formes simples. */
+async function makeLingerie() {
+  const P = POS.f, trunk = WOF(/^(pelvis|thigh|spine_0[12])/), bust = WOF(/^(spine_0[23]|clavicle|neck)/), arm = WOF(/^(upperarm|lowerarm)/);
+  let yc = Infinity; for (let v = 0; v < NBODY; v++) if (Math.abs(P[v * 3]) < 0.12 && trunk[v] > 0.9 && P[v * 3 + 1] < yc) yc = P[v * 3 + 1];
+  let ax = 0, ny = 0, nz = 0, best = 0; for (let j = 0; j < cupT.length; j++) { const m = Math.abs(cupD[j * 3 + 2]), v = cupT[j]; if (v < NBODY && m > best) { best = m; ax = Math.abs(P[v * 3]); ny = P[v * 3 + 1]; nz = P[v * 3 + 2]; } }
+  const pel = JP('pelvis'), sh = JP('upperarm_l'), neck = JP('neck_01');
+  // bord fin (2 mm) qui s'épaissit vers l'intérieur de la pièce (5 mm) : aucune arête visible, comme un tissu thermocollé
+  const skinTight = (p, f, n) => { const th = 0.02 + 0.035 * SM(f / 0.14); return [n[0] * th, n[1] * th, n[2] * th]; };
+  const plain = (u, v, rnd) => 224 + (rnd() - 0.5) * 4;
+  // culottes : échancrure montante devant, plus couvrante derrière ; `rise` = hauteur de taille, `cut` = échancrure
+  const brief = (rise, cut) => (x, p, sc) => {
+    const fr = SM((x[2] - pel[2] + 0.45) / 0.9), ax_ = Math.abs(x[0]);
+    const low = yc - 0.12 + Math.max(0, ax_ - (0.42 * fr + 0.72 * (1 - fr))) * ((1.15 + cut) * fr + (0.85 + cut * 0.6) * (1 - fr));
+    return Math.min(pel[1] + rise - x[1], x[1] - low, (sc(trunk, p) - 0.45) * 3);
+  };
+  await writePiece('nova_brief_seamless', cutSurface({ field: brief(0.62, 0.12), levels: [0, 0.14] }), { offset: skinTight, paint: plain, smooth: 60 });
+  await writePiece('nova_brief_high', cutSurface({ field: brief(1.55, 0.3), levels: [0, 0.14] }), { offset: skinTight, paint: plain, smooth: 60 });
+  // soutiens-gorge : bande sous la poitrine, bonnets, bretelles passant sur l'épaule jusqu'à la bande du dos
+  const torso = (p, sc) => Math.min(sc(bust, p) - 0.4, 0.42 - sc(arm, p)) * 3;   // marge par rapport au tronc (continue : aucun bord en dents de scie)
+  const strap = (x, w, xs) => x[1] > ny - 0.6 ? w / 2 - Math.abs(Math.abs(x[0]) - xs) : -1;
+  const bra = (x, p, sc) => {
+    const ax_ = Math.abs(x[0]), front = x[2] > nz - 1.35;
+    const band = Math.min(x[1] - (ny - 1.02), (ny - 0.6) - x[1]);
+    const cup = front ? (1 - Math.hypot((ax_ - ax) / 1.0, (x[1] - (ny - 0.02)) / 0.98)) * 0.9 : -1;
+    const gore = front ? Math.min(0.5 - ax_, x[1] - (ny - 1.02), (ny - 0.15) - x[1]) : -1;
+    return Math.min(torso(p, sc), Math.max(band, cup, gore, x[1] < neck[1] + 0.2 ? strap(x, 0.3, ax + 0.12 * SM((x[1] - ny) / 1.4)) : -1));
+  };
+  const tri = (x, p, sc) => {
+    const ax_ = Math.abs(x[0]), front = x[2] > nz - 1.35, y = x[1];
+    const band = Math.min(y - (ny - 0.98), (ny - 0.74) - y), top = [ax + 0.12, ny + 1.0], base = ny - 0.86;
+    const side = (x0) => { const dx = top[0] - x0, dy = top[1] - base; return ((ax_ - x0) * dy - (y - base) * dx) / Math.hypot(dx, dy); };   // > 0 : à droite de l'arête qui monte de (x0, base) au sommet
+    const cup = front ? Math.min(y - base, side(0.1), -side(ax + 1.02)) : -1;
+    return Math.min(torso(p, sc), Math.max(band, cup, y < neck[1] + 0.2 ? strap(x, 0.24, top[0] + 0.04 * SM((y - ny) / 1.4)) : -1));
+  };
+  const crop = (x, p, sc) => {                                        // brassière : devant plein, larges bretelles, dos nageur
+    const ax_ = Math.abs(x[0]), front = x[2] > nz - 1.35, y = x[1], xs = ax + 0.25;
+    const body = Math.min(y - (ny - 1.1), (ny + 0.42) - y);
+    const fill = Math.min(xs + 0.26 - ax_, (front ? ny + 0.75 + 0.75 * SM(ax_ / xs) : ny + 0.55 + 0.95 * SM(ax_ / xs)) - y, y - (ny - 1.1));
+    return Math.min(torso(p, sc), Math.max(body, fill, y < neck[1] + 0.2 ? strap(x, 0.52, xs) : -1));
+  };
+  await writePiece('nova_bra_seamless', cutSurface({ field: bra, levels: [0, 0.14] }), { offset: skinTight, paint: plain, smooth: 60 });
+  await writePiece('nova_bra_triangle', cutSurface({ field: tri, levels: [0, 0.14] }), { offset: skinTight, paint: plain, smooth: 60 });
+  await writePiece('nova_bra_crop', cutSurface({ field: crop, levels: [0, 0.14] }), { offset: skinTight, paint: plain, smooth: 60 });
+}
+
+const SHORTS = { nova_mini_short: { hem: 0.6, top: 2.05, band: 0.36, base: 0.08, flare: 0.09, style: 'jean' }, nova_short_haut: { hem: 0.5, top: 3.0, band: 0.52, base: 0.07, flare: 0.05, style: 'cuir' },
+  nova_short_ample: { hem: 1.35, top: 2.2, band: 0.4, base: 0.13, flare: 0.24, style: 'ample' }, nova_short_cyber: { hem: 0.65, top: 2.0, band: 0.3, base: 0.07, flare: 0.06, style: 'cyber' } };
+for (const n in SHORTS) console.log(n, 'généré :', JSON.stringify(await makeShort(path.join(GEN, n), n, SHORTS[n])));
+await makeLingerie();
+await makePumps('nova_pumps', 0.75); await makePumps('nova_pumps_low', 0.42);
 
 const pieces = {}; let texBytes = 0;
 for (const [dir, id, kind] of PIECES) {
@@ -234,6 +445,8 @@ for (const [dir, id, kind] of PIECES) {
     const top = [...acc.keys()].filter((b) => acc[b] > 0).sort((a, b) => acc[b] - acc[a]).slice(0, 4), sum = top.reduce((s, b) => s + acc[b], 0) || 1; let left = 255;
     top.forEach((b, k) => { const q = k === top.length - 1 ? left : Math.min(left, Math.round(acc[b] / sum * 255)); ps[i * 4 + k] = b; pq[i * 4 + k] = q; left -= q; });
   });
+  // pièce générée rigide (chaussure) : poids du squelette imposés par l'outil plutôt qu'hérités de la peau
+  if (fs.existsSync(path.join(d, 'skin.json'))) JSON.parse(fs.readFileSync(path.join(d, 'skin.json'), 'utf8')).forEach((l, i) => { if (!l) return; let left = 255; for (let k = 0; k < 4; k++) { const e = l[k]; ps[i * 4 + k] = e ? e[0] : 0; const q = e ? (k === l.length - 1 ? left : Math.min(left, Math.round(e[1] * 255))) : 0; pq[i * 4 + k] = q; left -= q; } });
   const key = new Map(), pv = [], pu = [], pi = [];
   const vert = ([a, b]) => { const k = a + '/' + b; let i = key.get(k); if (i === undefined) { i = pv.length; key.set(k, i); pv.push(a); pu.push(obj.vt[b * 2] || 0, obj.vt[b * 2 + 1] || 0); } return i; };
   for (const f of obj.faces) { const c = f.map(vert); for (let i = 1; i + 1 < c.length; i++) pi.push(c[0], c[i], c[i + 1]); }
@@ -263,11 +476,12 @@ for (const [dir, id, kind] of PIECES) {
     covers = { chest: share(ZV.chest) > 0.6, pelvis: share(ZV.pelvis) > 0.6, calf: share(ZV.calf) > 0.5, thigh: share(ZV.thigh) > 0.5 };
   }
   const mat = path.join(d, clo.mat || cloFile.replace('.mhclo', '.mhmat')), tex = fs.existsSync(mat) ? matValue(mat, 'diffuseTexture') : null;
-  const p = pieces[id] = { kind, n, scale: clo.scale, tris: pi.length / 3 }; if (covers) p.covers = covers;
+  const p = pieces[id] = { kind, n, scale: clo.scale, tris: pi.length / 3 }; if (covers) p.covers = covers; if (clo.heel) p.heel = clo.heel;   // talon : inclinaison du pied (rad)
   if (tex && fs.existsSync(path.join(d, tex))) {
     const size = kind === 'brow' || kind === 'lash' ? 256 : kind === 'outfit' || kind === 'hair' ? 1024 : 512, under = ['bra', 'panty', 'hose', 'belt', 'short'].includes(kind);
     texBytes += await texture(path.join(d, tex), id, size, { grey: kind === 'hair' || kind === 'brow' || under, level: under ? 228 : 185, solid: kind === 'bra' || kind === 'panty' }); p.tex = id;
-    const st = await sharp(path.join(d, tex)).stats(); if (st.channels.length === 4 && st.channels[3].min < 200 && !['hair', 'brow', 'lash', 'bra', 'panty'].includes(kind)) p.alpha = true;
+    const st = await sharp(path.join(d, tex)).stats(); if (st.channels.length === 4 && st.channels[3].min < 200 && !['hair', 'brow', 'lash', 'bra', 'panty', 'short'].includes(kind)) p.alpha = true;
+    if (kind === 'short' && st.channels.length === 4 && st.channels[3].min < 200) p.accent = true;          // liserés lumineux repérés par la transparence
   } else if (fs.existsSync(mat)) p.color = (matValue(mat, 'diffuseColor') || '1 1 1').split(/\s+/).map(Number);
   // lingerie : la peau située sous le tissu est repérée (« repli ») pour être légèrement rentrée en jeu, afin qu'elle ne traverse jamais ;
   // sous une pièce opaque, le cœur de la zone couverte est en plus retiré du corps
