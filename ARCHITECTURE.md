@@ -151,3 +151,18 @@ maillage de base de MakeHuman (domaine public CC0), prévu pour cela. Les animat
 
 Sous toute tenue le corps porte des sous-vêtements dessinés par le matériau de peau : aucune combinaison ne peut produire de nudité explicite.
 Tests : `node tests/phase4.test.js`.
+
+## Ajouts de la version 0.5.1 — lingerie modelée et morphologie bornée
+
+Retour de test sur téléphone : sous-vêtements peints rejetés, curseurs pouvant donner des corps incohérents, posture raide.
+
+| Élément | Rôle |
+|---|---|
+| `tools/build-pieces.mjs` | Ajoute la lingerie, les bas et des bottes venus des packs communautaires MakeHuman (licence lue dans chaque fichier : CC0 ou CC BY uniquement, crédits écrits dans `assets/mh/CREDITS.txt`). Calcule, pour chaque pièce, la peau réellement recouverte (rayons le long des normales, sur les deux corps de base) : sous une tenue elle est retirée, sous la lingerie elle est repérée pour être « repliée ». Fond les détails anatomiques des peaux dans la peau voisine. |
+| `src/character/Wardrobe.js` | Look version 4 : `bra`, `panty`, `hose` (modèle, couleur, matière). Les looks 0.5.0 (`under`) sont convertis en gardant couleur et matière. `HEIGHT` et `ADULT_HEIGHT` bornent la taille. |
+| `src/character/Morphs.js` | `GAIN` : amplitude réelle de chaque curseur du corps (la course affichée reste -100…+100). `BODY_PRESETS` : silhouettes types par sexe. |
+| `src/character/Human.js` | Emplacements `bra`, `panty`, `hose`, `belt` ; une pièce de lingerie n'est pas dessinée quand un vêtement la recouvre. Sous la lingerie la peau est rentrée de 7 mm (et retirée au cœur des pièces opaques) : elle ne traverse pas. Taille finale ramenée dans une plage adulte. Semelles posées au sol (`lift`), posture au repos corrigée (`POSE`). Les sous-vêtements peints de la 0.5.0 ne servent plus que de filet de sécurité si une pièce manque. |
+| `src/ui/WardrobeUI.js` | Onglet « Lingerie » (ensembles coordonnés, modèle, matière, couleur, bas, aperçu sans la tenue) ; silhouettes types dans l'onglet « Corps ». |
+| `ROADMAP.md` | Ce qui existe, ce qui reste à faire, dans l'ordre de travail convenu. |
+
+Tests : `node tests/phase5.test.js`.

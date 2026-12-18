@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Character } from './Character.js';
-import { ZONES, MATERIALS, SKINS, coverage, normalizeLook } from './Wardrobe.js';
+import { ZONES, MATERIALS, SKINS, FINISHES, ADULT_HEIGHT, coverage, normalizeLook } from './Wardrobe.js';
 import { morphWeights } from './Morphs.js';
 
 // Personnages humains à morphologie réglable.
@@ -12,13 +12,17 @@ import { morphWeights } from './Morphs.js';
 // Même interface que l'ancien personnage géométrique (root, stepped, setFirstPerson, update), qui reste le modèle de secours.
 
 const DIR = new URL('../../assets/mh/', import.meta.url).href;
+// corrections de posture (radians) : resserrement des jambes et des bras au repos et à la marche, supplément pour la silhouette féminine
+export const POSE = { leg: 0.09, legF: 0.03, arm: 0.16, armF: 0.04, walkLeg: 0.03, walkLegF: 0.02, walkArm: 0.08 };
 // vitesses de déplacement (m/s) pour lesquelles chaque cycle a été animé
 const GAITS = [['Walk_Loop', 1.45], ['Jog_Fwd_Loop', 3.3], ['Sprint_Loop', 6.4]];
 // zone du corps pilotée par chaque os (ordre de ZONES) ; 9 = tête et cou, jamais couverts
 const ZONE_OF = (bone) => /^(head|neck)/.test(bone) ? 9 : /^(hand|index|middle|ring|pinky|thumb)/.test(bone) ? 4 : /^(spine_02|spine_03|clavicle)/.test(bone) ? 0
   : /^spine_01/.test(bone) ? 1 : /^upperarm/.test(bone) ? 2 : /^lowerarm/.test(bone) ? 3 : /^(pelvis|Root)/.test(bone) ? 5 : /^thigh/.test(bone) ? 6 : /^calf/.test(bone) ? 7 : 8;
 const BODY_VERTS = 13380;                                            // au-delà : géométrie d'aide (yeux, repères d'articulation)
-const SLOTS = ['hair', 'brow', 'lash', 'outfit', 'shoes'];
+const SLOTS = ['hair', 'brow', 'lash', 'bra', 'panty', 'hose', 'belt', 'outfit', 'shoes'];
+const Z = Object.fromEntries(ZONES.map((z, i) => [z, i]));
+const QA = new THREE.Quaternion(), AXZ = new THREE.Vector3(0, 0, 1);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
 function parseBin(buf) {
@@ -85,7 +89,8 @@ function buildData({ H, get, has }) {
   const targets = {}; for (const n in H.targets) targets[n] = { ti: get('ti:' + n), td: get('td:' + n), scale: H.targets[n].scale };
   const bi = Object.fromEntries(H.bones.map((b, i) => [b.name, i])), headBone = bi.head;
   const headVerts = []; for (let i = 0; i < BODY_VERTS; i++) for (let k = 0; k < 4; k++) if (sI[i * 4 + k] === headBone && sW[i * 4 + k] >= 250) headVerts.push(i);
-  const D = { N, V, R, weld, bones: H.bones, bi, pos: { f: get('pos_f'), m: get('pos_m') }, targets, headVerts, eyeVerts: [...new Set(erv)],
+  const footVerts = []; for (let i = 0; i < BODY_VERTS; i++) { let w = 0; for (let k = 0; k < 4; k++) if (/^(foot|ball)/.test(H.bones[sI[i * 4 + k]].name)) w += sW[i * 4 + k]; if (w > 128) footVerts.push(i); }
+  const D = { N, V, R, weld, bones: H.bones, bi, pos: { f: get('pos_f'), m: get('pos_m') }, targets, headVerts, footVerts, eyeVerts: [...new Set(erv)],
     joints: H.bones.map((b) => b.head), full: index(get('idx')), lod: index(has('idx_lod') ? get('idx_lod') : get('idx')),
     attrs: { uv: new THREE.BufferAttribute(uv, 2), skinIndex: new THREE.BufferAttribute(skinI, 4), skinWeight: new THREE.BufferAttribute(skinW, 4, true),
       clothA: sub(0, 4), clothB: sub(4, 4), clothC: sub(8, 2) }, under: {}, topo: new Map() };
@@ -116,7 +121,7 @@ function buildPieces({ H, get, has }) {
   for (const id in H.pieces) {
     const p = H.pieces[id], pv = get('pv:' + id), n = pv.length, ps = get('ps:' + id), pq = get('pq:' + id), sI = new Uint8Array(n * 4), sW = new Uint8Array(n * 4);
     for (let r = 0; r < n; r++) for (let k = 0; k < 4; k++) { sI[r * 4 + k] = ps[pv[r] * 4 + k]; sW[r * 4 + k] = pq[pv[r] * 4 + k]; }
-    out[id] = { ...p, id, pv, pr: get('pr:' + id), pw: get('pw:' + id), po: get('po:' + id), del: has('pd:' + id) ? get('pd:' + id) : null, index: new THREE.BufferAttribute(get('pi:' + id), 1), lod: has('pl:' + id) ? new THREE.BufferAttribute(get('pl:' + id), 1) : null,
+    out[id] = { ...p, id, pv, pr: get('pr:' + id), pw: get('pw:' + id), po: get('po:' + id), del: has('pd:' + id) ? get('pd:' + id) : null, tuck: has('pt:' + id) ? get('pt:' + id) : null, index: new THREE.BufferAttribute(get('pi:' + id), 1), lod: has('pl:' + id) ? new THREE.BufferAttribute(get('pl:' + id), 1) : null,
       attrs: { uv: new THREE.BufferAttribute(get('pu:' + id), 2), skinIndex: new THREE.BufferAttribute(sI, 4), skinWeight: new THREE.BufferAttribute(sW, 4, true) } };
   }
   return out;
@@ -220,6 +225,7 @@ function skinMaterial() {
 }
 
 const V = new THREE.Vector3(), C = new THREE.Color(), C2 = new THREE.Color();
+const TUCK = 0.007; let TK = null;
 let P = null, NS = null, J = null, PP = new Float32Array(0), PN = new Float32Array(0);   // tampons de travail partagés (un seul personnage est remodelé à la fois)
 
 /** Libère les tampons propres à une géométrie sans toucher à ceux qu'elle partage avec les autres personnages. */
@@ -229,7 +235,22 @@ function pieceMaterial(pc) {
   const map = pc.tex ? HumanAssets.tex(pc.tex) : null, k = pc.kind;
   if (k === 'hair') return new THREE.MeshStandardMaterial({ map, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.5, metalness: 0 });
   if (k === 'brow' || k === 'lash') return new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  return new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: k === 'shoes' ? 0.6 : 0.85, metalness: 0 });
+  const sheer = k === 'hose';                                       // bas : voile translucide posé sur la jambe
+  const m = new THREE.MeshStandardMaterial({ map, side: sheer ? THREE.FrontSide : THREE.DoubleSide, roughness: k === 'shoes' ? 0.6 : 0.85, metalness: 0, alphaTest: pc.alpha && !sheer ? 0.45 : 0,
+    transparent: sheer, depthWrite: !sheer, polygonOffset: sheer, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  if (k === 'bra' || k === 'panty' || k === 'hose' || k === 'belt') {      // lingerie : motif de tissu (résille, dentelle) dessiné dans la couleur, sans ajourer
+    m.userData.pat = { value: 0 };
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uPat = m.userData.pat;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPat;').replace('#include <map_fragment>', `#include <map_fragment>
+        #ifdef USE_MAP
+        if (uPat > 0.5 && uPat < 1.5) { vec2 f = abs(fract(vec2(vMapUv.x + vMapUv.y, vMapUv.x - vMapUv.y) * 46.0) - 0.5); diffuseColor.rgb *= mix(0.42, 1.0, step(0.36, max(f.x, f.y))); }
+        else if (uPat > 1.5) { vec2 f = abs(fract(vMapUv * 34.0) - 0.5); float d = length(f); diffuseColor.rgb *= 0.62 + 0.38 * step(0.3, d) * step(d, 0.47) + 0.2 * step(0.44, max(f.x, f.y)); }
+        #endif`);
+    };
+    m.customProgramCacheKey = () => 'nova-under-1';
+  }
+  return m;
 }
 
 export class Human {
@@ -267,9 +288,17 @@ export class Human {
   applyLook(raw) {
     const A = HumanAssets, D = A.data, look = normalizeLook(raw);
     this.look = look; this.sex = look.sex;
-    this.unit = this.baseScale * look.height; this.model.scale.setScalar(this.unit);
     // pièces rapportées
-    const want = { hair: look.hair, brow: look.brows, lash: this.detail ? 'lash01' : '', outfit: look.outfit.id, shoes: look.footwear.id };
+    // lingerie : toujours portée ; la pièce n'est pas dessinée quand un vêtement la recouvre entièrement (rien ne dépasse)
+    const cov = coverage(look), oc = A.pieces[look.outfit.id]?.covers || {}, f = look.sex === 'f';
+    // une pièce près du corps ne cache la lingerie que si sa matière est pleine : sous de la résille ou de la dentelle, la lingerie reste portée et visible
+    const hid = (z) => { const p = cov[z]; if (!p) return false; const pat = MATERIALS[p.mat].v[2]; return pat !== 1 && pat !== 2; };
+    const want = { hair: look.hair, brow: look.brows, lash: this.detail ? 'lash01' : '', outfit: look.outfit.id, shoes: look.footwear.id,
+      bra: f && !oc.chest && !hid(Z.chest) ? look.bra.id : '', panty: !oc.pelvis && !hid(Z.pelvis) ? look.panty.id : '',
+      hose: f && !oc.calf && !hid(Z.calf) && !hid(Z.thigh) ? look.hose.id : '' };
+    want.belt = want.hose === 'hose_stockings' && !oc.pelvis && !hid(Z.pelvis) ? 'hose_belt' : '';
+    // filet de sécurité : si une pièce de lingerie manque dans les données, les sous-vêtements peints de la 0.5.0 reprennent le relais
+    this.safety = !(A.pieces[look.panty.id] && (!f || A.pieces[look.bra.id]));
     for (const slot of SLOTS) {
       const id = A.pieces[want[slot]] ? want[slot] : '', cur = this.parts[slot];
       if (cur && cur.id === id) continue;
@@ -279,31 +308,43 @@ export class Human {
       g.setIndex(this.detail || !pc.lod ? pc.index : pc.lod); for (const k in pc.attrs) g.setAttribute(k, pc.attrs[k]);
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
       const mesh = new THREE.SkinnedMesh(g, pieceMaterial(pc));
-      mesh.frustumCulled = false; mesh.castShadow = this.shadows && (slot === 'hair' || slot === 'outfit'); mesh.renderOrder = slot === 'brow' || slot === 'lash' ? 2 : 0;
+      mesh.frustumCulled = false; mesh.castShadow = this.shadows && (slot === 'hair' || slot === 'outfit'); mesh.renderOrder = slot === 'brow' || slot === 'lash' ? 2 : slot === 'hose' || slot === 'belt' ? 1 : 0;
       this.model.add(mesh); mesh.bind(this.skeleton, new THREE.Matrix4());
       this.parts[slot] = { id, pc, mesh };
     }
+    // tant que la texture d'une pièce de lingerie n'est pas arrivée (réseau lent, hors ligne), les sous-vêtements peints la remplacent
+    this.mesh.onBeforeRender = () => {
+      const wait = this.safety || (this.parts.panty && !this.parts.panty.mesh.material.map?.image) || (this.parts.bra && !this.parts.bra.mesh.material.map?.image);
+      this.skinMat.userData.cloth.uUnder.value.w = wait ? 1 : 0;
+    };
     // corps : les triangles recouverts par la tenue et les chaussures sont retirés
-    const topo = topology(D, this.detail, [this.parts.outfit?.id, this.parts.shoes?.id].filter(Boolean)), g = this.mesh.geometry;
+    const topo = topology(D, this.detail, ['outfit', 'shoes', 'bra', 'panty', 'belt'].map((sl) => this.parts[sl]?.id).filter(Boolean)), g = this.mesh.geometry;
     if (g.index !== topo.attr) { g.setIndex(topo.attr); g.clearGroups(); g.addGroup(0, topo.body, 0); g.addGroup(topo.body, topo.eyes, 1); }
     const key = look.sex + JSON.stringify(look.morphs) + SLOTS.map((sl) => this.parts[sl]?.id || '').join('|');
     if (key !== this.shapeKey) { this.shapeKey = key; this.reshape(); }
+    // taille : celle du corps modelé × curseur, toujours ramenée dans une plage adulte
+    const [h0, h1] = ADULT_HEIGHT[look.sex], hk = Math.min(h1, Math.max(h0, this.bodyHeight * look.height)) / this.bodyHeight;
+    this.unit = this.baseScale * hk; this.model.scale.setScalar(this.unit);
     // peau : texture selon le teint, ramenée à la nuance choisie
     const u = this.skinMat.userData.cloth, sk = SKINS.find((x) => x.id === look.skin) || SKINS[2], texId = 'skin_' + sk.t + '_' + look.sex, avg = A.skins[texId]?.avg || [0.8, 0.6, 0.5];
     this.skinMat.map = A.tex(texId);
     C.set(sk.c); C2.setRGB(avg[0], avg[1], avg[2], THREE.SRGBColorSpace);
     u.uSkinTint.value.setRGB(Math.min(1.8, C.r / C2.r), Math.min(1.8, C.g / C2.g), Math.min(1.8, C.b / C2.b));
-    coverage(look).forEach((p, i) => {
+    cov.forEach((p, i) => {
       if (!p) { u.uGarb.value[i].set(0, 0, 0, 0); return; }
       C.set(p.color); u.uGarb.value[i].set(C.r, C.g, C.b, 1); u.uGarbMat.value[i].fromArray(MATERIALS[p.mat].v);
     });
-    C.set(look.under.color); u.uUnder.value.set(C.r, C.g, C.b, 1); u.uUnderMat.value.fromArray(MATERIALS[look.under.mat].v);
+    C.set(look.panty.color); u.uUnder.value.set(C.r, C.g, C.b, this.safety ? 1 : 0); u.uUnderMat.value.set(0.85, 0, 0, 0.85);
     const tint = (v, hex, a) => { if (hex) { C.set(hex); v.set(C.r, C.g, C.b, a); } else v.set(0, 0, 0, 0); };
     tint(u.uLips.value, look.lipColor, 0.9); tint(u.uLids.value, look.lidColor, 0.6); tint(u.uNails.value, look.nailColor, 0.95);
     this.eyeMat.map = A.eye(look.eyeColor);
     const P_ = this.parts;
     if (P_.hair) P_.hair.mesh.material.color.set(look.hairColor).multiplyScalar(1.5);
     if (P_.brow) P_.brow.mesh.material.color.set(look.hairColor).multiplyScalar(0.55);
+    for (const [slot, d] of [['bra', look.bra], ['panty', look.panty], ['hose', look.hose], ['belt', look.hose]]) {
+      const pm = P_[slot]?.mesh.material; if (!pm) continue;
+      const fin = FINISHES[d.finish || 'satin'].v; pm.color.set(d.color); pm.roughness = fin[0]; pm.metalness = fin[1]; pm.userData.pat.value = fin[2];
+    }
     if (P_.outfit) P_.outfit.mesh.material.color.set(look.outfit.color);
     if (P_.shoes) P_.shoes.mesh.material.color.set(look.footwear.color);
     return true;
@@ -347,6 +388,15 @@ export class Human {
     let top = 0; for (const i of D.headVerts) if (P[i * 3 + 1] > top) top = P[i * 3 + 1];
     this.bodyHeight = top;
     for (const slot of SLOTS) if (this.parts[slot]) this.fit(this.parts[slot]);
+    // sous la lingerie, la peau est rentrée de quelques millimètres : elle ne traverse pas le tissu, même sur une morphologie marquée
+    if (!TK) TK = new Uint8Array(N); let tucked = false;
+    for (const slot of ['bra', 'panty', 'belt']) { const tk = this.parts[slot]?.pc.tuck; if (tk) { if (!tucked) { TK.fill(0); tucked = true; } for (const i of tk) TK[i] = 1; } }
+    if (tucked) for (let r = 0, n = D.R; r < n; r++) if (TK[weld[r]]) { const o = r * 3; pa[o] -= na[o] * TUCK; pa[o + 1] -= na[o + 1] * TUCK; pa[o + 2] -= na[o + 2] * TUCK; }
+    // semelles : le point le plus bas (pied nu ou chaussure) repose sur le sol
+    let low = Infinity;
+    if (this.parts.shoes) { const a = this.parts.shoes.mesh.geometry.attributes.position.array; for (let i = 1; i < a.length; i += 3) if (a[i] < low) low = a[i]; }
+    else for (const i of D.footVerts) if (P[i * 3 + 1] < low) low = P[i * 3 + 1];
+    this.lift = Number.isFinite(low) ? -low : 0;
   }
 
   /** Pose une pièce sur le corps courant : chaque sommet suit ses trois sommets d'attache. */
@@ -409,6 +459,9 @@ export class Human {
     } else name = s.talking ? 'Idle_Talking_Loop' : 'Idle_Loop';
     if (!this.once) this.play(name, seated || this.current?.startsWith('Sitting') ? 0.3 : 0.22);
     const act = this.actions[this.current]; if (act && !this.once) act.timeScale = rate;
+    // les retouches de posture de l'image précédente sont retirées avant l'animation : le mélangeur ne réécrit un os que si sa valeur change
+    if (this.posed) { for (const n of this.posed) this.bones[n].quaternion.copy(this.poseQ[n]); this.posed.length = 0; } else { this.posed = []; this.poseQ = {}; }
+    const keep = (n) => { const b = this.bones[n]; (this.poseQ[n] || (this.poseQ[n] = new THREE.Quaternion())).copy(b.quaternion); this.posed.push(n); return b; };
     this.mixer.update(dt);
     const pelvis = this.bones.pelvis; pelvis.position.copy(pelvis.norm).multiplyScalar(this.hipY);   // l'animation s'adapte à la longueur des jambes
     if (moving && s.onGround && act) {                               // un « pas » à chaque demi-cycle de marche
@@ -422,10 +475,18 @@ export class Human {
       const py = pelvis.getWorldPosition(V).y - this.root.position.y - this.sitY;   // hauteur du bassin sans correction
       want = 0.12 - py;
     }
-    this.sitY += (want - this.sitY) * Math.min(1, dt * 7); this.model.position.y = this.sitY;
+    this.sitY += (want - this.sitY) * Math.min(1, dt * 7); this.model.position.y = this.sitY + (seated ? 0 : this.lift * this.unit);
+    // posture : au repos, jambes resserrées et bras le long du corps (l'animation d'origine campe le personnage jambes écartées)
+    const rest = !this.once && !seated && !moving && s.onGround && !s.crouch ? 1 : 0, walk = moving && !s.crouch && s.speed < 1.9 ? 1 : 0;
+    this.poseK = (this.poseK || 0) + (rest - (this.poseK || 0)) * Math.min(1, dt * 6); this.walkK = (this.walkK || 0) + (walk - (this.walkK || 0)) * Math.min(1, dt * 6);
+    const fem = this.sex === 'f' ? 1 : 0, leg = this.poseK * (POSE.leg + fem * POSE.legF) + this.walkK * (POSE.walkLeg + fem * POSE.walkLegF), arm = this.poseK * (POSE.arm + fem * POSE.armF) + this.walkK * POSE.walkArm;
+    if (Math.abs(leg) > 1e-3) for (const [sd, sg] of [['l', -1], ['r', 1]]) {
+      keep('thigh_' + sd).quaternion.premultiply(QA.setFromAxisAngle(AXZ, sg * leg)); keep('foot_' + sd).quaternion.premultiply(QA.setFromAxisAngle(AXZ, -sg * leg));
+    }
+    if (Math.abs(arm) > 1e-3) for (const [sd, sg] of [['l', -1], ['r', 1]]) keep('upperarm_' + sd).quaternion.premultiply(QA.setFromAxisAngle(AXZ, sg * arm));
     const hy = THREE.MathUtils.clamp(s.headYaw || 0, -1.1, 1.1);
     this.headYaw = (this.headYaw || 0) + (hy - (this.headYaw || 0)) * Math.min(1, dt * 5);
-    if (Math.abs(this.headYaw) > 0.01) { this.bones.neck_01.rotateY(this.headYaw * 0.4); this.bones.head.rotateY(this.headYaw * 0.6); }
+    if (Math.abs(this.headYaw) > 0.01) { keep('neck_01').rotateY(this.headYaw * 0.4); keep('head').rotateY(this.headYaw * 0.6); }
   }
 
   /** Libère la géométrie propre à ce personnage (les données communes restent partagées). */

@@ -67,8 +67,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   s = await E(() => ({ hair: NOVA.player.character.parts.hair?.id, attached: !!NOVA.player.character.parts.hair?.mesh.parent, skin: NOVA.look.skin }));
   ok('coiffure et teint modifiés', s.hair === 'ponytail01' && s.attached && s.skin === 'clair');
   await page.tap('[data-tab=corps]'); await sleep(200);
-  await E(() => { const r = document.querySelector('#wardrobe input[type=range]'); r.value = 1.1; r.dispatchEvent(new Event('input')); }); await sleep(200);
-  ok('taille réglable', Math.abs(await E(() => NOVA.look.height) - 1.1) < 0.001);
+  await E(() => { const r = document.querySelector('#wardrobe input[type=range]'); r.value = 1.05; r.dispatchEvent(new Event('input')); }); await sleep(200);
+  ok('taille réglable', Math.abs(await E(() => NOVA.look.height) - 1.05) < 0.001);
   // rotation de l'aperçu
   const y0 = await E(() => NOVA.player.character.root.rotation.y);
   await page.mouse.move(150, 200); await page.mouse.down(); await page.mouse.move(250, 200, { steps: 5 }); await page.mouse.up(); await sleep(200);
@@ -91,7 +91,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // --- persistance ---
   await E(() => NOVA.save()); await sleep(300); await page.reload(); await ready();
   s = await E(() => ({ sex: NOVA.player.character.sex, top: NOVA.look.parts.top, hair: NOVA.look.hair, h: NOVA.look.height, slot: NOVA.slot }));
-  ok('apparence et tenue retrouvées après rechargement', s.sex === 'f' && s.top.cut === 'crop' && s.top.mat === 'resille' && s.hair === 'ponytail01' && Math.abs(s.h - 1.1) < 0.001);
+  ok('apparence et tenue retrouvées après rechargement', s.sex === 'f' && s.top.cut === 'crop' && s.top.mat === 'resille' && s.hair === 'ponytail01' && Math.abs(s.h - 1.05) < 0.001);
   await page.tap('#btn-wardrobe'); await sleep(400); await page.tap('[data-tab=tenues]'); await sleep(300);
   ok('tenues enregistrées conservées', await page.locator('[data-wear]').count() === 1);
 

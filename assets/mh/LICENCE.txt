@@ -1,21 +1,27 @@
 Contenu de ce dossier
 =====================
 
-Tout ce dossier est dérivé de ressources placées dans le domaine public (Creative Commons Zero, CC0 1.0).
-Aucune attribution n'est exigée ; elle est donnée ici par courtoisie et pour la traçabilité.
+Ce dossier est dérivé de ressources libres : domaine public (Creative Commons Zero, CC0 1.0) pour l'essentiel,
+et Creative Commons Attribution (CC BY) pour une partie de la lingerie. L'attribution exigée par CC BY, pièce par pièce
+(auteur, licence), figure dans CREDITS.txt ; les textures de ces pièces ont été réduites et converties en niveaux de gris.
 
 human.bin   Corps de base (maillage hm08), formes de morphologie, squelette « game_engine » et poids.
             Source : MakeHuman / MPFB2 — https://github.com/makehumancommunity/mpfb2 (LICENSE.ASSETS.md : CC0 1.0)
             Yeux : https://github.com/makehumancommunity/makehuman (data/eyes, CC0 depuis septembre 2020)
-pieces.bin  Coiffures, sourcils, cils, tenues et chaussures.
+pieces.bin  Coiffures, sourcils, cils, tenues, chaussures et lingerie.
 tex/        Peaux, textures des pièces, masques de maquillage.
             Source : « MakeHuman system assets » — https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/
             (chaque fichier source porte la mention : « explicitly released as CC0 in september 2020 »,
              Data Collection AB, Joel Palmius, Jonas Hauquier)
             Masques de maquillage : MPFB2 (data/textures, CC0).
+            Lingerie, bas, bottes et ballerines : packs communautaires MakeHuman underwear01, underwear02, underwear03, shoes01
+            — https://files.makehumancommunity.org/asset_packs/ — seules les pièces dont le fichier d'origine déclare
+            CC0 ou CC BY ont été retenues (détail dans CREDITS.txt).
+            Peaux : les détails anatomiques peints ont été fondus dans la peau voisine (aucune nudité explicite).
 eye.webp    Texture d'œil MakeHuman (CC0).
 anims.bin   Animations « Universal Animation Library » de Quaternius (CC0) — https://quaternius.com
             adaptées au squelette MakeHuman par tools/build-anims.mjs.
 
-Texte de la licence : https://creativecommons.org/publicdomain/zero/1.0/legalcode
+Textes des licences : https://creativecommons.org/publicdomain/zero/1.0/legalcode
+                      https://creativecommons.org/licenses/by/3.0/legalcode — https://creativecommons.org/licenses/by/4.0/legalcode
 Les fichiers sont produits par tools/build-human.mjs, tools/build-pieces.mjs et tools/build-anims.mjs.

@@ -1,0 +1,60 @@
+Pièces de personnage : origine, auteur, licence (fichier produit par tools/build-pieces.mjs)
+Source : https://files.makehumancommunity.org/asset_packs/ — CC0 : https://creativecommons.org/publicdomain/zero/1.0/ — CC BY : https://creativecommons.org/licenses/by/4.0/ (ou 3.0 selon la pièce)
+Les textures ont été réduites et, pour la lingerie et les coiffures, converties en niveaux de gris afin d'être teintées en jeu.
+
+afro01            afro01                                      MakeHuman team        CC0
+bob01             bob01                                       MakeHuman team        CC0
+bob02             bob02                                       MakeHuman team        CC0
+braid01           braid01                                     MakeHuman team        CC0
+long01            long01                                      MakeHuman team        CC0
+ponytail01        ponytail01                                  MakeHuman team        CC0
+short01           short01                                     MakeHuman team        CC0
+short02           short02                                     MakeHuman team        CC0
+short03           short03                                     MakeHuman team        CC0
+short04           short04                                     MakeHuman team        CC0
+brow001           eyebrow001                                  MakeHuman team        CC0
+brow002           eyebrow002                                  MakeHuman team        CC0
+brow003           eyebrow003                                  MakeHuman team        CC0
+brow004           eyebrow004                                  MakeHuman team        CC0
+brow006           eyebrow006                                  MakeHuman team        CC0
+brow008           eyebrow008                                  MakeHuman team        CC0
+brow010           eyebrow010                                  MakeHuman team        CC0
+brow012           eyebrow012                                  MakeHuman team        CC0
+lash01            eyelashes01                                 MakeHuman team        CC0
+lash04            eyelashes04                                 MakeHuman team        CC0
+female_casual01   female_casualsuit01                         MakeHuman team        CC0
+female_casual02   female_casualsuit02                         MakeHuman team        CC0
+female_elegant01  female_elegantsuit01                        MakeHuman team        CC0
+female_sport01    female_sportsuit01                          MakeHuman team        CC0
+male_casual01     male_casualsuit01                           MakeHuman team        CC0
+male_casual02     male_casualsuit02                           MakeHuman team        CC0
+male_casual03     male_casualsuit03                           MakeHuman team        CC0
+male_casual04     male_casualsuit04                           MakeHuman team        CC0
+male_casual05     male_casualsuit05                           MakeHuman team        CC0
+male_casual06     male_casualsuit06                           MakeHuman team        CC0
+male_elegant01    male_elegantsuit01                          MakeHuman team        CC0
+male_work01       male_worksuit01                             MakeHuman team        CC0
+shoes01           shoes01                                     MakeHuman team        CC0
+shoes02           shoes02                                     MakeHuman team        CC0
+shoes03           shoes03                                     MakeHuman team        CC0
+shoes04           shoes04                                     MakeHuman team        CC0
+shoes05           shoes05                                     MakeHuman team        CC0
+shoes06           shoes06                                     MakeHuman team        CC0
+bra_plain         joepal_plain_bra                            joepal                CC0
+bra_top           wolgade_female_top_01                       wolgade               CC0
+bra_sport         punkduck_sport_bra                          punkduck              CC BY 3.0
+bra_lace          punkduck_bikini02_bra                       punkduck              CC BY 3.0
+bra_bow           elvs_bow_front_bra                          Elvaerwyn             CC BY
+panty_plain       wolgade_female_panties_01                   wolgade               CC0
+panty_lace        punkduck_french_lingerie_mini_briefs        punkduck              CC BY 3.0
+panty_sport       punkduck_sport_briefs                       punkduck              CC BY 3.0
+panty_shorty      elvs_crude_bootyshorts                      Elvaerwyn             CC BY
+panty_tanga       elvs_lace_panty                             Elvaerwyn             CC BY
+hose_stockings    punkduck_french_lingerie_stockings          punkduck              CC BY 3.0
+hose_belt         punkduck_french_lingerie_suspender_belt     punkduck              CC BY 3.0
+boots_ankle_f     toigo_ankle_boots_female                    MRT                   CC0
+boots_ankle_m     toigo_ankle_boots_male                      MRT                   CC0
+flats             toigo_ballet_flats                          MRT                   CC0
+boots_heroine     culturalibre_heroine_boots_1                culturalibre          CC0
+boots_hero        culturalibre_hero_boots_1                   culturalibre          CC0
+boots_overknee    cortu_floppy_overknee_shoes                 cortu                 CC0

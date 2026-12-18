@@ -2,7 +2,8 @@
 
 RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Projet indépendant.
 
-- Version : 0.5.0 (nouveau corps à morphologie réglable, visage modifiable, coiffures et tenues modelées qui suivent le corps)
+- Version : 0.5.1 (lingerie modelée, curseurs de morphologie bornés et silhouettes types, posture et semelles corrigées)
+- Ce qui existe et ce qui reste à faire : [ROADMAP.md](ROADMAP.md)
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)
 
@@ -26,6 +27,8 @@ python3 -m http.server 8080      # puis http://localhost:8080
 node tests/phase1.test.js        # contrôleur, caméras, tactile, sauvegarde
 node tests/phase2.test.js        # quartier, jour/nuit, bar, sièges, voiture, audio, compatibilité des sauvegardes
 node tests/phase3.test.js        # garde-robe, apparence, tenues, plusieurs personnages
+node tests/phase4.test.js        # créateur de personnages (morphologie, visage, tenues modelées)
+node tests/phase5.test.js        # lingerie modelée, silhouettes types, bornes adultes, anciennes sauvegardes
 ```
 
 Three.js (licence MIT) est embarqué dans `vendor/`.

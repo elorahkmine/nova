@@ -1,6 +1,8 @@
 // Fabrique assets/mh/pieces.bin et assets/mh/tex/*.webp à partir du pack « system assets » de MakeHuman (CC0).
 // Usage (depuis un dossier où `sharp` est installé) :
-//   node tools/build-pieces.mjs <pack décompressé> <dossier data de mpfb2>
+//   node tools/build-pieces.mjs <pack décompressé> <dossier data de mpfb2> <dossier des packs communautaires décompressés>
+//   packs communautaires (underwear01-03, shoes01) : https://files.makehumancommunity.org/asset_packs/<nom>/
+//   Seules les pièces dont l'en-tête déclare CC0 ou CC BY sont retenues ; auteurs et licences : assets/mh/CREDITS.txt (produit ici).
 //   pack  : https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
 // Chaque pièce (coiffure, sourcils, cils, tenue, chaussures) est décrite par rapport au corps : chacun de ses sommets
 // est une combinaison de trois sommets du corps plus un décalage. Elle suit donc toutes les morphologies.
@@ -9,7 +11,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const [PACK, MP] = process.argv.slice(2);
+const [PACK, MP, EXTRA] = process.argv.slice(2);
 if (!PACK || !MP) { console.error('usage: node tools/build-pieces.mjs <pack> <mpfb2/src/mpfb/data>'); process.exit(1); }
 const need = createRequire(path.join(process.cwd(), 'x.js')), sharp = need('sharp');
 const { MeshoptSimplifier } = await import(pathToFileURL(need.resolve('meshoptimizer')).href); await MeshoptSimplifier.ready;
@@ -24,6 +26,14 @@ const PIECES = [
   ...['female_casualsuit01', 'female_casualsuit02', 'female_elegantsuit01', 'female_sportsuit01', 'male_casualsuit01', 'male_casualsuit02', 'male_casualsuit03',
     'male_casualsuit04', 'male_casualsuit05', 'male_casualsuit06', 'male_elegantsuit01', 'male_worksuit01'].map((n) => ['clothes/' + n, n.replace('suit', ''), 'outfit']),
   ...['shoes01', 'shoes02', 'shoes03', 'shoes04', 'shoes05', 'shoes06'].map((n) => ['clothes/' + n, n, 'shoes']),
+  // packs communautaires (« @ » = dossier EXTRA)
+  ['@underwear03/clothes/joepal_plain_bra', 'bra_plain', 'bra'], ['@underwear01/clothes/wolgade_female_top_01', 'bra_top', 'bra'], ['@underwear02/clothes/punkduck_sport_bra', 'bra_sport', 'bra'],
+  ['@underwear02/clothes/punkduck_bikini02_bra', 'bra_lace', 'bra'], ['@underwear02/clothes/elvs_bow_front_bra', 'bra_bow', 'bra'],
+  ['@underwear01/clothes/wolgade_female_panties_01', 'panty_plain', 'panty'], ['@underwear02/clothes/punkduck_french_lingerie_mini_briefs', 'panty_lace', 'panty'],
+  ['@underwear02/clothes/punkduck_sport_briefs', 'panty_sport', 'panty'], ['@underwear02/clothes/elvs_crude_bootyshorts', 'panty_shorty', 'panty'], ['@underwear02/clothes/elvs_lace_panty', 'panty_tanga', 'panty'],
+  ['@underwear02/clothes/punkduck_french_lingerie_stockings', 'hose_stockings', 'hose'], ['@underwear02/clothes/punkduck_french_lingerie_suspender_belt', 'hose_belt', 'belt'],
+  ['@shoes01/clothes/toigo_ankle_boots_female', 'boots_ankle_f', 'shoes'], ['@shoes01/clothes/toigo_ankle_boots_male', 'boots_ankle_m', 'shoes'], ['@shoes01/clothes/toigo_ballet_flats', 'flats', 'shoes'],
+  ['@shoes01/clothes/culturalibre_heroine_boots_1', 'boots_heroine', 'shoes'], ['@shoes01/clothes/culturalibre_hero_boots_1', 'boots_hero', 'shoes'], ['@shoes01/clothes/cortu_floppy_overknee_shoes', 'boots_overknee', 'shoes'],
 ];
 const SKINS = ['young_caucasian_female', 'young_caucasian_male', 'young_asian_female', 'young_asian_male', 'young_african_female', 'young_african_male'];
 
@@ -31,6 +41,63 @@ const SKINS = ['young_caucasian_female', 'young_caucasian_male', 'young_asian_fe
 const hb = fs.readFileSync(path.join(OUT, 'human.bin')), hl = hb.readUInt32LE(0), HH = JSON.parse(hb.subarray(4, 4 + hl).toString('utf8'));
 const sec = (n) => { const s = HH.sections[n]; return new Uint8Array(hb.buffer, hb.byteOffset + 4 + hl + s.o, s.n); };
 const bI = sec('skinI'), bW = sec('skinW'), NB = HH.bones.length;
+const secT = (n, T) => { const q = HH.sections[n], o = hb.byteOffset + 4 + hl + q.o; return new T(hb.buffer.slice(o, o + q.n * T.BYTES_PER_ELEMENT)); };
+
+// ---------- corps de base : sert à savoir ce que chaque vêtement recouvre ----------
+const NBODY = 13380, POS = { f: secT('pos_f', Float32Array), m: secT('pos_m', Float32Array) }, RV = secT('rv', Uint16Array), IDX = secT('idx', Uint16Array);
+const NEI = Array.from({ length: NBODY }, () => new Set());
+for (let t = 0; t < IDX.length; t += 3) { const a = RV[IDX[t]], b = RV[IDX[t + 1]], c = RV[IDX[t + 2]]; NEI[a].add(b).add(c); NEI[b].add(a).add(c); NEI[c].add(a).add(b); }
+function bodyNormals(P) {
+  const n = new Float32Array(NBODY * 3);
+  for (let t = 0; t < IDX.length; t += 3) {
+    const a = RV[IDX[t]] * 3, b = RV[IDX[t + 1]] * 3, c = RV[IDX[t + 2]] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (const i of [a, b, c]) { n[i] += x; n[i + 1] += y; n[i + 2] += z; }
+  }
+  for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; }
+  return n;
+}
+const NRM = { f: bodyNormals(POS.f), m: bodyNormals(POS.m) };
+/** Position des sommets d'une pièce posée sur un corps (même calcul que Human.fit, en décimètres). */
+function fitPiece(P, clo) {
+  const n = clo.refs.length, out = new Float32Array(n * 3), sc = clo.scale.map((q, ax) => q ? Math.abs(P[q[0] * 3 + ax] - P[q[1] * 3 + ax]) / q[2] : 1);
+  clo.refs.forEach((r, i) => { for (let ax = 0; ax < 3; ax++) out[i * 3 + ax] = P[r[0] * 3 + ax] * r[3] + P[r[1] * 3 + ax] * r[4] + P[r[2] * 3 + ax] * r[5] + r[6 + ax] * sc[ax]; });
+  return out;
+}
+/** Sommets du corps recouverts : un rayon partant du sommet le long de sa normale rencontre la pièce à moins de `maxD` (dm). */
+function coveredBy(P, N, V, tris, maxD = 0.5) {
+  const cell = 0.25, grid = new Map(), key = (x, y, z) => Math.floor(x / cell) + ',' + Math.floor(y / cell) + ',' + Math.floor(z / cell);
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3, lo = [0, 1, 2].map((k) => Math.floor(Math.min(V[a + k], V[b + k], V[c + k]) / cell)), hi = [0, 1, 2].map((k) => Math.floor(Math.max(V[a + k], V[b + k], V[c + k]) / cell));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = x + ',' + y + ',' + z; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(t); }
+  }
+  const out = new Uint8Array(NBODY);
+  for (let v = 0; v < NBODY; v++) {
+    const ox = P[v * 3], oy = P[v * 3 + 1], oz = P[v * 3 + 2], dx = N[v * 3], dy = N[v * 3 + 1], dz = N[v * 3 + 2], seen = new Set(); let hit = false;
+    for (let s = -0.1; s <= maxD + 0.01 && !hit; s += cell * 0.5) {
+      const l = grid.get(key(ox + dx * s, oy + dy * s, oz + dz * s)); if (!l) continue;
+      for (const t of l) {
+        if (seen.has(t)) continue; seen.add(t);
+        const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3;
+        const e1x = V[b] - V[a], e1y = V[b + 1] - V[a + 1], e1z = V[b + 2] - V[a + 2], e2x = V[c] - V[a], e2y = V[c + 1] - V[a + 1], e2z = V[c + 2] - V[a + 2];
+        const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz; if (Math.abs(det) < 1e-9) continue;
+        const tx = ox - V[a], ty = oy - V[a + 1], tz = oz - V[a + 2], u = (tx * px + ty * py + tz * pz) / det; if (u < -0.02 || u > 1.02) continue;
+        const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, w = (dx * qx + dy * qy + dz * qz) / det; if (w < -0.02 || u + w > 1.02) continue;
+        const d = (e2x * qx + e2y * qy + e2z * qz) / det; if (d >= -0.1 && d <= maxD) { hit = true; break; }
+      }
+    }
+    out[v] = hit ? 1 : 0;
+  }
+  return out;
+}
+// zones du corps servant à dire si une tenue couvre la poitrine, le bassin, les mollets
+const boneIdx = (re) => HH.bones.map((b, i) => re.test(b.name) ? i : -1).filter((i) => i >= 0);
+const zoneVerts = (re, min = 128) => { const set = new Set(boneIdx(re)), o = []; for (let v = 0; v < NBODY; v++) { let w = 0; for (let k = 0; k < 4; k++) if (set.has(bI[v * 4 + k])) w += bW[v * 4 + k]; if (w >= min) o.push(v); } return o; };
+const cupT = HH.sections['ti:f:cup+'] ? secT('ti:f:cup+', Uint16Array) : new Uint16Array(0), cupD = HH.sections['td:f:cup+'] ? secT('td:f:cup+', Int16Array) : new Int16Array(0);
+let cupMax = 0; for (let j = 0; j < cupT.length; j++) cupMax = Math.max(cupMax, Math.abs(cupD[j * 3 + 2]));
+const ZV = { chest: [...cupT].filter((v, j) => v < NBODY && Math.abs(cupD[j * 3 + 2]) > cupMax * 0.3), pelvis: zoneVerts(/^pelvis$/), calf: zoneVerts(/^calf/), thigh: zoneVerts(/^thigh/) };
+const credits = [];
 
 function readObj(file) {
   const v = [], vt = [], faces = [];
@@ -69,13 +136,15 @@ function put(name, arr) {
 }
 
 /** Image → WebP. `grey` : ne garde que le relief (clair/sombre) pour que la couleur soit choisie en jeu. */
-async function texture(src, name, size, { grey = false, q = 80 } = {}) {
+async function texture(src, name, size, { grey = false, q = 80, level = 185, solid = false } = {}) {
   let im = sharp(src).resize(size, size, { fit: 'fill' });
   if (grey) {
     const { data, info } = await im.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     let s = 0, n = 0; for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 128) { s += data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11; n++; }
-    const k = 185 / (s / (n || 1) || 1);
+    const k = level / (s / (n || 1) || 1);
     for (let i = 0; i < data.length; i += 4) { const l = Math.min(255, (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11) * k); data[i] = data[i + 1] = data[i + 2] = l; }
+    // tissu plein : les zones ajourées de la texture d'origine sont comblées par la teinte moyenne (aucune peau visible au travers)
+    if (solid) for (let i = 0; i < data.length; i += 4) { const a = data[i + 3] / 255; data[i] = data[i + 1] = data[i + 2] = Math.round(data[i] * a + level * 0.8 * (1 - a)); data[i + 3] = 255; }
     im = sharp(data, { raw: info });
   }
   await im.webp({ quality: q, alphaQuality: 90, effort: 6 }).toFile(path.join(TEX, name + '.webp'));
@@ -84,7 +153,8 @@ async function texture(src, name, size, { grey = false, q = 80 } = {}) {
 
 const pieces = {}; let texBytes = 0;
 for (const [dir, id, kind] of PIECES) {
-  const d = path.join(PACK, dir), cloFile = fs.readdirSync(d).find((f) => f.endsWith('.mhclo')), clo = readClo(path.join(d, cloFile));
+  if (dir[0] === '@' && !EXTRA) { console.warn('pack communautaire absent, pièce ignorée :', id); continue; }
+  const d = dir[0] === '@' ? path.join(EXTRA, dir.slice(1)) : path.join(PACK, dir), cloFile = fs.readdirSync(d).find((f) => f.endsWith('.mhclo')), clo = readClo(path.join(d, cloFile));
   const obj = readObj(path.join(d, clo.obj));
   if (obj.v.length / 3 !== clo.refs.length) throw new Error(id + ' : ' + obj.v.length / 3 + ' sommets pour ' + clo.refs.length + ' attaches');
   const n = clo.refs.length, pr = new Uint16Array(n * 3), pw = new Float32Array(n * 3), po = new Float32Array(n * 3), ps = new Uint8Array(n * 4), pq = new Uint8Array(n * 4);
@@ -107,13 +177,40 @@ for (const [dir, id, kind] of PIECES) {
     const [lod] = MeshoptSimplifier.simplify(new Uint32Array(pi), rp, 3, Math.floor(pi.length * 0.4 / 3) * 3, 0.03);
     put('pl:' + id, new Uint16Array(lod)); lodTris = lod.length / 3;
   }
-  const del = [...new Set(clo.del)].filter((i) => i < 13380); if (del.length) put('pd:' + id, new Uint16Array(del));
+  // licence déclarée dans le fichier d'origine : seules CC0 et CC BY sont admises
+  const head = fs.readFileSync(path.join(d, cloFile), 'utf8').split('\n').filter((l) => l[0] === '#').join('\n');
+  const lic = dir[0] !== '@' ? 'CC0' : /\bcc[ _-]?0\b/i.test(head) ? 'CC0' : (/\bcc[ _-]?by(?![ _-]?(?:nc|sa|nd))(?:[ _-]?\d[\d.]*)?/i.exec(head) || [])[0];
+  if (!lic) throw new Error(id + ' : licence non reconnue dans ' + cloFile);
+  credits.push([id, dir.split('/').pop(), dir[0] !== '@' ? 'MakeHuman team' : ((/author:?\s+(.+)/i.exec(head) || [])[1] || '').trim().replace(/^unknown$/i, '') || dir.split('/').pop().split('_')[0], lic.replace(/_/g, ' ').toUpperCase()]);
+  // corps masqué sous la pièce : liste de l'auteur + sommets réellement recouverts sur les deux corps de base (bord exclu)
+  // (la lingerie et les bas ne masquent rien : la peau reste dessous)
+  const delSet = new Set(kind === 'outfit' || kind === 'shoes' ? clo.del.filter((i) => i < NBODY) : []); let covers = null;
+  if (kind === 'outfit' || kind === 'shoes') {
+    const tris = []; for (const f of obj.faces) for (let i = 1; i + 1 < f.length; i++) tris.push(f[0][0], f[i][0], f[i + 1][0]);
+    const cf = coveredBy(POS.f, NRM.f, fitPiece(POS.f, clo), tris), cm = coveredBy(POS.m, NRM.m, fitPiece(POS.m, clo), tris), cov = (v) => (cf[v] && cm[v]) || delSet.has(v);
+    const add = []; for (let v = 0; v < NBODY; v++) if (cf[v] && cm[v] && !delSet.has(v) && [...NEI[v]].every(cov)) add.push(v);
+    for (const v of add) delSet.add(v);
+    const share = (l) => l.filter((v) => delSet.has(v)).length / (l.length || 1);
+    covers = { chest: share(ZV.chest) > 0.6, pelvis: share(ZV.pelvis) > 0.6, calf: share(ZV.calf) > 0.5, thigh: share(ZV.thigh) > 0.5 };
+  }
   const mat = path.join(d, clo.mat || cloFile.replace('.mhclo', '.mhmat')), tex = fs.existsSync(mat) ? matValue(mat, 'diffuseTexture') : null;
-  const p = pieces[id] = { kind, n, scale: clo.scale, tris: pi.length / 3 };
+  const p = pieces[id] = { kind, n, scale: clo.scale, tris: pi.length / 3 }; if (covers) p.covers = covers;
   if (tex && fs.existsSync(path.join(d, tex))) {
-    const size = kind === 'brow' || kind === 'lash' ? 256 : kind === 'shoes' ? 512 : 1024;
-    texBytes += await texture(path.join(d, tex), id, size, { grey: kind === 'hair' || kind === 'brow' }); p.tex = id;
+    const size = kind === 'brow' || kind === 'lash' ? 256 : kind === 'outfit' || kind === 'hair' ? 1024 : 512, under = ['bra', 'panty', 'hose', 'belt'].includes(kind);
+    texBytes += await texture(path.join(d, tex), id, size, { grey: kind === 'hair' || kind === 'brow' || under, level: under ? 228 : 185, solid: kind === 'bra' || kind === 'panty' }); p.tex = id;
+    const st = await sharp(path.join(d, tex)).stats(); if (st.channels.length === 4 && st.channels[3].min < 200 && !['hair', 'brow', 'lash', 'bra', 'panty'].includes(kind)) p.alpha = true;
   } else if (fs.existsSync(mat)) p.color = (matValue(mat, 'diffuseColor') || '1 1 1').split(/\s+/).map(Number);
+  // lingerie : la peau située sous le tissu est repérée (« repli ») pour être légèrement rentrée en jeu, afin qu'elle ne traverse jamais ;
+  // sous une pièce opaque, le cœur de la zone couverte est en plus retiré du corps
+  if (kind === 'bra' || kind === 'panty' || kind === 'belt') {
+    const tris = []; for (const f of obj.faces) for (let i = 1; i + 1 < f.length; i++) tris.push(f[0][0], f[i][0], f[i + 1][0]);
+    const cf = coveredBy(POS.f, NRM.f, fitPiece(POS.f, clo), tris, 0.35), cm = coveredBy(POS.m, NRM.m, fitPiece(POS.m, clo), tris, 0.35);
+    const in1 = new Uint8Array(NBODY); for (let v = 0; v < NBODY; v++) if (cf[v] && cm[v] && [...NEI[v]].every((q) => cf[q] && cm[q])) in1[v] = 1;
+    const tuck = []; for (let v = 0; v < NBODY; v++) if (in1[v]) tuck.push(v);
+    if (tuck.length) put('pt:' + id, new Uint16Array(tuck));
+    if (!p.alpha) for (const v of tuck) if ([...NEI[v]].every((q) => in1[q] && [...NEI[q]].every((z) => in1[z]))) delSet.add(v);
+  }
+  const del = [...delSet]; if (del.length) put('pd:' + id, new Uint16Array(del));
   console.log(kind.padEnd(7), id.padEnd(16), 'sommets', String(pv.length).padStart(5), '| triangles', String(pi.length / 3).padStart(5), '| allégé', String(lodTris).padStart(5), '| masqués', String(del.length).padStart(5), p.tex ? '' : '| sans texture');
 }
 
@@ -123,7 +220,19 @@ for (const s of SKINS) {
   const d = path.join(PACK, 'skins', s), src = path.join(d, fs.readdirSync(d).find((f) => f.endsWith('.png')));
   const id = 'skin_' + s.replace('young_', '').replace('female', 'f').replace('male', 'm');
   const st = await sharp(src).stats(); skins[id] = { avg: st.channels.slice(0, 3).map((c) => +(c.mean / 255).toFixed(4)) };
-  texBytes += await texture(src, id, 1024, { q: 84 });
+  // Peau neutre : les détails anatomiques peints (aréoles sur les peaux féminines, entrejambe sur toutes) sont fondus dans la peau voisine.
+  // Le jeu n'affiche donc jamais de nudité explicite, quelle que soit la lingerie portée.
+  const S = 1024, g = (n) => sharp(path.join(MP, 'textures', 'mpfb_' + n + '.jpg')).resize(S, S).greyscale().raw().toBuffer();
+  const ms = await Promise.all((s.endsWith('female') ? ['aureolae', 'genitals', 'crotch'] : ['genitals', 'crotch']).map(g)), m0 = Buffer.alloc(S * S);
+  for (let i = 0; i < S * S; i++) { let v = 0; for (const b of ms) if (b[i] > v) v = b[i]; m0[i] = v > 40 ? 255 : 0; }
+  const mask = await sharp(m0, { raw: { width: S, height: S, channels: 1 } }).blur(9).linear(2.4, 0).raw().toBuffer();   // élargi puis adouci
+  const base = await sharp(src).resize(S, S).removeAlpha().raw().toBuffer(), avg = st.channels.slice(0, 3).map((c) => c.mean), hole = Buffer.from(base);
+  for (let i = 0; i < S * S; i++) if (mask[i] > 20) { hole[i * 3] = avg[0]; hole[i * 3 + 1] = avg[1]; hole[i * 3 + 2] = avg[2]; }
+  // couleur de remplissage : la peau environnante, très floutée (les zones à effacer n'y contribuent pas)
+  const wsum = await sharp(Buffer.from(mask.map((v) => v > 20 ? 0 : 255)), { raw: { width: S, height: S, channels: 1 } }).blur(28).raw().toBuffer();
+  const blur = await sharp(Buffer.from(hole.map((v, i) => mask[(i / 3) | 0] > 20 ? 0 : v)), { raw: { width: S, height: S, channels: 3 } }).blur(28).raw().toBuffer();
+  for (let i = 0; i < S * S; i++) { const a = Math.min(1, mask[i] / 255); if (a <= 0) continue; const w = wsum[i] / 255; for (let k = 0; k < 3; k++) { const fill = w > 0.04 ? Math.min(255, blur[i * 3 + k] / w) : avg[k]; base[i * 3 + k] = base[i * 3 + k] * (1 - a) + fill * a; } }
+  await sharp(base, { raw: { width: S, height: S, channels: 3 } }).webp({ quality: 84, effort: 6 }).toFile(path.join(TEX, id + '.webp')); texBytes += fs.statSync(path.join(TEX, id + '.webp')).size;
 }
 
 // masques du maquillage, dans le dépliage UV du corps : rouge = lèvres, vert = paupières, bleu = ongles
@@ -136,6 +245,10 @@ for (const s of SKINS) {
   texBytes += fs.statSync(path.join(TEX, 'masks.webp')).size;
 }
 
+fs.writeFileSync(path.join(OUT, 'CREDITS.txt'), 'Pièces de personnage : origine, auteur, licence (fichier produit par tools/build-pieces.mjs)\n'
+  + 'Source : https://files.makehumancommunity.org/asset_packs/ — CC0 : https://creativecommons.org/publicdomain/zero/1.0/ — CC BY : https://creativecommons.org/licenses/by/4.0/ (ou 3.0 selon la pièce)\n'
+  + 'Les textures ont été réduites et, pour la lingerie et les coiffures, converties en niveaux de gris afin d\'être teintées en jeu.\n\n'
+  + credits.map((c) => c[0].padEnd(18) + c[1].padEnd(44) + c[2].padEnd(22) + c[3]).join('\n') + '\n');
 const header = Buffer.from(JSON.stringify({ v: 1, pieces, skins, sections }), 'utf8');
 const hpad = Buffer.alloc((4 - (4 + header.length) % 4) % 4, 0x20);
 const len = Buffer.alloc(4); len.writeUInt32LE(header.length + hpad.length);

@@ -4,7 +4,15 @@
 // Convention des noms : « @nom » = forme gauche + droite réunies ; « $:nom » = forme propre à chaque sexe, calculée par l'outil.
 // Tous les personnages sont adultes : aucune forme d'âge n'est utilisée (le corps de base est un adulte de 25 ans).
 
-const s = (id, label, neg, pos, extra) => ({ id, label, neg, pos, min: neg ? -1 : 0, max: 1, ...extra });
+// Amplitude réelle de chaque curseur du corps, côté « moins » puis côté « plus » : la course affichée reste -100…+100,
+// mais la forme appliquée est bornée pour que le corps reste crédible même lorsque tous les curseurs sont poussés à fond
+// (ni silhouette squelettique, ni membres difformes, ni peau qui traverse les vêtements). Valeurs réglées sur des rendus de contrôle.
+const GAIN = { weight: [0.4, 0.5], muscle: [0.35, 0.6], ideal: [1, 0.8], stature: [0.25, 0.5], shoulders: [0.25, 0.5], torsoW: [0.3, 0.4], torsoD: [0.4, 0.4], torsoH: [0.2, 0.25], ribcage: [0.35, 0.5],
+  vshape: [0.6, 0.6], pecs: [0.7, 0.7], dorsi: [0.6, 0.6], neckC: [0.35, 0.5], neckH: [0.25, 0.25], bust: [0.8, 0.6], bustFirm: [0.7, 0.7], bustShape: [0.5, 0.5], bustPoint: [0.5, 0.5],
+  bustDist: [0.5, 0.5], bustY: [0.4, 0.4], waist: [0.5, 0.5], waistY: [0.5, 0.5], belly: [0.7, 0.6], hipsW: [0.45, 0.45], hipsD: [0.4, 0.4], hipsC: [0.45, 0.45], glutes: [0.6, 0.6],
+  glutesTone: [0.7, 0.7], thighs: [0.45, 0.45], thighsM: [0.5, 0.5], calves: [0.45, 0.45], calvesF: [0.45, 0.45], legsUp: [0.2, 0.25], legsLow: [0.2, 0.25], deltoids: [0.6, 0.6],
+  biceps: [0.6, 0.6], armsF: [0.45, 0.45], forearms: [0.5, 0.5], armsL: [0.4, 0.4] };
+const s = (id, label, neg, pos, extra) => ({ id, label, neg, pos, min: neg ? -1 : 0, max: 1, gain: GAIN[id] || [1, 1], ...extra });
 
 export const MORPH_GROUPS = [
   { id: 'general', label: 'Silhouette', tab: 'corps', sliders: [
@@ -135,8 +143,32 @@ export const MORPH_GROUPS = [
   ] },
 ];
 
-export const SLIDERS = MORPH_GROUPS.flatMap((g) => g.sliders.map((x) => ({ ...x, group: g.id, sex: g.sex })));
-const BY_ID = Object.fromEntries(SLIDERS.map((x) => [x.id, x]));
+const BY_ID = {};
+export const SLIDERS = MORPH_GROUPS.flatMap((g) => g.sliders.map((x) => ({ ...x, group: g.id, tab: g.tab, sex: g.sex })));
+
+// Silhouettes prêtes à l'emploi : un point de départ réaliste, que l'on affine ensuite librement avec les curseurs.
+export const BODY_PRESETS = {
+  f: [{ label: 'Naturelle', m: {} },
+    { label: 'Élancée', m: { weight: -0.5, ideal: 0.5, legsUp: 0.5, legsLow: 0.4, waist: -0.4, bust: -0.3 } },
+    { label: 'Athlétique', m: { muscle: 0.7, weight: -0.2, shoulders: 0.3, belly: -0.8, glutesTone: 0.6, thighsM: 0.5, calves: 0.4, bust: -0.2 } },
+    { label: 'Sablier', m: { waist: -0.8, hipsW: 0.6, hipsC: 0.5, bust: 0.6, bustFirm: 0.4, glutes: 0.5 } },
+    { label: 'Pulpeuse', m: { weight: 0.5, bust: 0.8, hipsW: 0.6, glutes: 0.7, thighs: 0.5, waist: -0.3 } },
+    { label: 'Menue', m: { weight: -0.4, stature: -0.6, shoulders: -0.4, bust: -0.5, hipsW: -0.3 } },
+    { label: 'Ronde', m: { weight: 1, belly: 0.6, bust: 0.6, thighs: 0.6, armsF: 0.5, hipsC: 0.5 } }],
+  m: [{ label: 'Naturel', m: {} },
+    { label: 'Svelte', m: { weight: -0.6, muscle: -0.2, waist: -0.3 } },
+    { label: 'Athlétique', m: { muscle: 0.7, vshape: 0.6, shoulders: 0.4, pecs: 0.5, belly: -0.8, biceps: 0.4, deltoids: 0.4 } },
+    { label: 'Massif', m: { muscle: 1, weight: 0.3, shoulders: 0.8, pecs: 0.8, dorsi: 0.7, biceps: 0.8, deltoids: 0.8, thighsM: 0.7, neckC: 0.6, forearms: 0.6 } },
+    { label: 'Sec', m: { weight: -0.7, muscle: 0.5, belly: -1 } },
+    { label: 'Trapu', m: { stature: -0.6, weight: 0.4, muscle: 0.4, shoulders: 0.5, torsoW: 0.5, legsUp: -0.5, neckC: 0.5 } },
+    { label: 'Rond', m: { weight: 1, belly: 0.8, waist: 0.6, armsF: 0.5, thighs: 0.5 } }],
+};
+for (const x of SLIDERS) BY_ID[x.id] = x;
+/** Remplace les réglages du corps par ceux d'une silhouette prête à l'emploi ; le visage n'est pas touché. */
+export function applyBodyPreset(morphs, preset) {
+  const out = {}; for (const k in morphs) if (BY_ID[k] && BY_ID[k].tab !== 'corps') out[k] = morphs[k];
+  return normalizeMorphs({ ...out, ...preset.m });
+}
 
 /** Noms de toutes les formes nécessaires (utilisé par l'outil de fabrication). */
 export function targetNames() {
@@ -165,7 +197,7 @@ export function morphWeights(morphs, sex) {
     const d = BY_ID[k], v = morphs[k];
     if (!d || !v || (d.sex && d.sex !== sex)) continue;
     const t = v < 0 ? d.neg : d.pos; if (!t) continue;
-    out.push([t.startsWith('$:') ? sex + ':' + t.slice(2) : t, Math.abs(v)]);
+    out.push([t.startsWith('$:') ? sex + ':' + t.slice(2) : t, Math.abs(v) * d.gain[v < 0 ? 0 : 1]]);
   }
   return out;
 }
