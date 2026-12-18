@@ -216,6 +216,7 @@ async function boot() {
         else if (it?.type === 'vehicle') enterVehicle(it.vehicle);
         else if (it?.type === 'dressing') openWardrobe('tenue', it);   // on se change sur place, dans la pièce
         else if (it?.type === 'mirror') openWardrobe('corps', it);
+        else if (it?.type === 'door') { it.use(); audio.click(); }
         else if (it?.type === 'mood') { const m = world.home.nextMood(); world.home.setMood(m.id); audio.click(); ui.hint('Ambiance : ' + m.label, 2500); save(); }
       }
       focus = player.pos;
