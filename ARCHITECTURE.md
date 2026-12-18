@@ -133,3 +133,21 @@ Le combat (docs/COMBAT-SPEC.md) arrivera dans `src/combat/` et s'appuiera sur `i
 | `Human.js` | Vêtements rendus par zones du corps (poids du squelette) : coupe = zones couvertes, matière = brillance / motif (résille, dentelle, fibre lumineuse). `applyLook()` change tout à chaud ; seul le changement de silhouette recrée le corps. Le modèle garde toujours ses sous-vêtements de base. |
 | `src/ui/WardrobeUI.js` | Écran Personnage & garde-robe (aperçu 3D tournant, vues corps / visage, tenues enregistrées, liste des personnages). Ne connaît pas le rendu : passe par une petite API fournie par `main.js`. |
 | `SaveManager.js` | `list`, `create`, `remove` : un enregistrement par personnage ; le personnage actif est mémorisé dans `localStorage["nova.slot"]`. Champs ajoutés au schéma 1 (facultatifs) : `name`, `look`, `outfits`. |
+
+## Ajouts de la version 0.5.0 — créateur de personnages
+
+Le corps de la version 0.4 (Quaternius) n'avait aucune forme de morphologie ni os de visage : il a été remplacé par le
+maillage de base de MakeHuman (domaine public CC0), prévu pour cela. Les animations Quaternius sont conservées.
+
+| Élément | Rôle |
+|---|---|
+| `src/character/Morphs.js` | Données pures : 101 curseurs (39 pour le corps, 62 pour le visage) et les formes MakeHuman qu'ils pilotent. |
+| `src/character/Human.js` | Déplace les sommets au moment où un look est appliqué (pas de calcul par image), recalcule les articulations, pose les pièces modelées, retire du corps les triangles cachés par la tenue. |
+| `src/character/Wardrobe.js` | Format du look (version 3) et conversion des looks plus anciens (carrure → corpulence, anciennes coiffures). |
+| `assets/mh/human.bin` | Corps des deux sexes, 200 formes, squelette de 53 os, poids. |
+| `assets/mh/pieces.bin`, `assets/mh/tex/` | 10 coiffures, 8 sourcils, cils, 12 tenues, 6 paires de chaussures, 6 peaux. Chaque sommet d'une pièce est attaché à trois sommets du corps : la pièce suit toute morphologie. |
+| `assets/mh/anims.bin` | Les 22 animations, recalculées pour le nouveau squelette ; la hauteur du bassin s'adapte à la longueur des jambes. |
+| `tools/` | Outils hors ligne qui fabriquent ces fichiers à partir des sources MakeHuman (`build-human`, `build-pieces`, `build-anims`). Sources et licences : `assets/mh/LICENCE.txt`. |
+
+Sous toute tenue le corps porte des sous-vêtements dessinés par le matériau de peau : aucune combinaison ne peut produire de nudité explicite.
+Tests : `node tests/phase4.test.js`.

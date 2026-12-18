@@ -154,7 +154,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok('sauvegarde : voiture retrouvée là où elle a été laissée', Math.hypot(s.cx - before.cx, s.cz - before.cz) < 0.1);
 
   // --- transfert de sauvegarde (export → effacement → import) ---
-  await page.tap('#btn-settings'); await sleep(200); await page.tap('#save-export'); await sleep(500);
+  await page.tap('#btn-settings'); await sleep(200); await page.tap('#save-export'); await page.waitForFunction(() => document.getElementById('save-code').value.length > 10, null, { timeout: 15000 }).catch(() => {});
   const code = await E(() => document.getElementById('save-code').value);
   ok('export : un code de sauvegarde est produit', /^NOVA1:/.test(code), code.length + ' caractères');
   await E(() => { document.getElementById('save-code').value = 'NOVA1:abcd'; }); await page.tap('#save-import'); await sleep(300);
@@ -167,7 +167,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   s = await E(() => ({ human: !!NOVA.player.character.mixer, npc: NOVA.npcs.npcs.filter((n) => n.c.mixer).length, all: NOVA.npcs.count, anim: NOVA.player.character.current }));
   ok('personnage humain animé chargé (joueur et passants)', s.human && s.npc === s.all, `${s.npc}/${s.all} passants, animation « ${s.anim} »`);
   await E(() => { NOVA.player.teleport({ x: 0, y: 0.15, z: 14 }, 0); NOVA.rig.yaw = 0; });
-  await page.keyboard.down('KeyW'); await sleep(900);
+  await page.keyboard.down('KeyW'); await sleep(1600);
   ok('animation de marche pendant le déplacement', /Walk|Jog|Sprint/.test(await E(() => NOVA.player.character.current)), await E(() => NOVA.player.character.current));
   await page.keyboard.up('KeyW');
   ok('halo lumineux actif sur ce profil', await E(() => !!NOVA.gfx.composer === !!NOVA.gfx.profile.bloom));

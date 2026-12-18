@@ -63,9 +63,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await chip('Féminine'); await sleep(500);
   let s = await E(() => ({ sex: NOVA.player.character.sex, look: NOVA.look.sex, same: NOVA.player.character.root.position.distanceTo(NOVA.player.pos) < 0.01, top: NOVA.look.parts.top.cut, n: NOVA.gfx.scene.children.filter((c) => c === NOVA.player.character.root).length }));
   ok('silhouette féminine : le corps est remplacé, la tenue et la position sont conservées', s.sex === 'f' && s.look === 'f' && s.same && s.top === 'crop' && s.n === 1);
-  await chip('Chignons'); await chip('Clair'); await sleep(300);
-  s = await E(() => ({ hair: NOVA.player.character.hairName, attached: !!NOVA.player.character.hair?.parent?.isBone, skin: NOVA.look.skin }));
-  ok('coiffure et teint modifiés', s.hair === 'hair_buns' && s.attached && s.skin === 'clair');
+  await chip('Clair'); await page.tap('[data-tab=visage]'); await sleep(200); await chip('Queue de cheval'); await sleep(300);
+  s = await E(() => ({ hair: NOVA.player.character.parts.hair?.id, attached: !!NOVA.player.character.parts.hair?.mesh.parent, skin: NOVA.look.skin }));
+  ok('coiffure et teint modifiés', s.hair === 'ponytail01' && s.attached && s.skin === 'clair');
+  await page.tap('[data-tab=corps]'); await sleep(200);
   await E(() => { const r = document.querySelector('#wardrobe input[type=range]'); r.value = 1.1; r.dispatchEvent(new Event('input')); }); await sleep(200);
   ok('taille réglable', Math.abs(await E(() => NOVA.look.height) - 1.1) < 0.001);
   // rotation de l'aperçu
@@ -90,25 +91,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // --- persistance ---
   await E(() => NOVA.save()); await sleep(300); await page.reload(); await ready();
   s = await E(() => ({ sex: NOVA.player.character.sex, top: NOVA.look.parts.top, hair: NOVA.look.hair, h: NOVA.look.height, slot: NOVA.slot }));
-  ok('apparence et tenue retrouvées après rechargement', s.sex === 'f' && s.top.cut === 'crop' && s.top.mat === 'resille' && s.hair === 'hair_buns' && Math.abs(s.h - 1.1) < 0.001);
+  ok('apparence et tenue retrouvées après rechargement', s.sex === 'f' && s.top.cut === 'crop' && s.top.mat === 'resille' && s.hair === 'ponytail01' && Math.abs(s.h - 1.1) < 0.001);
   await page.tap('#btn-wardrobe'); await sleep(400); await page.tap('[data-tab=tenues]'); await sleep(300);
   ok('tenues enregistrées conservées', await page.locator('[data-wear]').count() === 1);
 
   // --- plusieurs personnages ---
-  await page.tap('[data-tab=persos]'); await sleep(500);
+  await page.tap('[data-tab=persos]'); await page.waitForSelector('#wardrobe .wd-item', { timeout: 8000 }).catch(() => {}); await sleep(300);
   ok('liste des personnages : un seul au départ', await page.locator('#wardrobe .wd-item').count() === 1);
   const firstSlot = await E(() => NOVA.slot);
   await page.tap('[data-create=m]'); await sleep(1500); await ready();
   s = await E(() => ({ slot: NOVA.slot, sex: NOVA.look.sex, top: NOVA.look.parts.top.cut }));
   ok('nouveau personnage créé avec sa propre apparence', s.slot !== firstSlot && s.sex === 'm' && s.top === 'manches', s.slot);
   await E(() => { NOVA.player.teleport({ x: -6, y: 0.15, z: 20 }, 0); }); await sleep(200); await E(() => NOVA.save()); await sleep(300);
-  await page.tap('#btn-wardrobe'); await sleep(400); await page.tap('[data-tab=persos]'); await sleep(500);
+  await page.tap('#btn-wardrobe'); await sleep(400); await page.tap('[data-tab=persos]'); await page.waitForSelector('#wardrobe .wd-item', { timeout: 8000 }).catch(() => {}); await sleep(300);
   ok('deux personnages listés', await page.locator('#wardrobe .wd-item').count() === 2);
   await page.locator('#wardrobe .wd-item:not(.on) button', { hasText: 'Jouer' }).tap(); await sleep(1500); await ready();
   s = await E(() => ({ slot: NOVA.slot, sex: NOVA.look.sex, top: NOVA.look.parts.top.cut, x: NOVA.player.pos.x }));
   ok('retour au premier personnage : apparence et position intactes', s.slot === firstSlot && s.sex === 'f' && s.top === 'crop' && Math.abs(s.x + 6) > 1);
-  await page.tap('#btn-wardrobe'); await sleep(400); await page.tap('[data-tab=persos]'); await sleep(500);
-  await page.locator('#wardrobe .wd-item:not(.on) button', { hasText: 'Supprimer' }).tap(); await sleep(600);
+  await page.tap('#btn-wardrobe'); await sleep(400); await page.tap('[data-tab=persos]'); await page.waitForSelector('#wardrobe .wd-item', { timeout: 8000 }).catch(() => {}); await sleep(300);
+  await page.locator('#wardrobe .wd-item:not(.on) button', { hasText: 'Supprimer' }).tap(); await page.waitForFunction(() => document.querySelectorAll('#wardrobe .wd-item').length === 1, null, { timeout: 8000 }).catch(() => {});
   ok('suppression d\'un autre personnage (avec confirmation), l\'actif est protégé', await page.locator('#wardrobe .wd-item').count() === 1 && await E(() => NOVA.look.sex === 'f'));
 
   // --- passants ---

@@ -2,7 +2,7 @@
 
 RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Projet indépendant.
 
-- Version : 0.4.0 (garde-robe par pièces, apparence, tenues enregistrées, plusieurs personnages)
+- Version : 0.5.0 (nouveau corps à morphologie réglable, visage modifiable, coiffures et tenues modelées qui suivent le corps)
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)
 

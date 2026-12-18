@@ -90,7 +90,7 @@ async function boot() {
     if (rec.vehicle) { car.pos.set(rec.vehicle.x, 0, rec.vehicle.z); car.yaw = rec.vehicle.yaw; car.sync(); car.park(); }
   }
   // --- apparence, tenues et personnages (chaque personnage = une sauvegarde indépendante) ---
-  let look = normalizeLook(rec?.look), outfits = Array.isArray(rec?.outfits) ? rec.outfits.slice(0, 8) : [], charName = rec?.name || 'Personnage';
+  let look = normalizeLook(rec?.look), outfits = Array.isArray(rec?.outfits) ? rec.outfits.filter((o) => o && typeof o === 'object' && o.parts && typeof o.parts === 'object').slice(0, 8) : [], charName = rec?.name || 'Personnage';
   const setLook = (l) => {
     look = normalizeLook(l);
     if (character.applyLook && character.applyLook(look)) return;
@@ -98,13 +98,14 @@ async function boot() {
     const old = character;                                         // changement de silhouette : on remplace le corps, pas le joueur
     character = makeCharacter(gfx.scene, look, { shadows: profile.shadows });
     character.root.position.copy(old.root.position); character.root.rotation.y = old.root.rotation.y;
-    gfx.scene.remove(old.root); player.character = character;
+    gfx.scene.remove(old.root); old.dispose?.(); player.character = character;
   };
   setLook(look);
-  const show = { yaw: 0, camYaw: 0, view: 'corps' };
+  const show = { yaw: 0, camYaw: 0, view: 'corps', zoom: 1 };
+  let saveTimer = 0; const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(), 500); };   // les curseurs n'écrivent pas la sauvegarde à chaque pixel
   const showLight = new THREE.PointLight(0xfff0e0, 14, 7, 1.6); showLight.visible = false; gfx.scene.add(showLight);   // éclairage de cabine d'essayage
   const wardrobe = new WardrobeUI({
-    getLook: () => look, setLook: (l) => { setLook(l); save(); },
+    getLook: () => look, setLook: (l) => { setLook(l); saveSoon(); }, zoom: (f) => { show.zoom = Math.min(1.7, Math.max(0.55, show.zoom * f)); },
     getOutfits: () => outfits, setOutfits: (o) => { outfits = o.slice(0, 8); save(); },
     getName: () => charName, setName: (n) => { charName = n; save(); },
     get activeId() { return SLOT; },
@@ -119,9 +120,9 @@ async function boot() {
       location.reload();
     },
     remove: (id) => (id === SLOT ? Promise.resolve() : saves.remove(id)),
-    onOpen: () => { if (player.seated) player.stand(); input.enabled = false; input.reset(); document.exitPointerLock?.(); show.camYaw = rig.yaw; show.yaw = rig.yaw + Math.PI; show.view = 'corps'; showLight.visible = true; document.getElementById('hud').classList.add('showcase'); },
+    onOpen: () => { if (player.seated) player.stand(); input.enabled = false; input.reset(); document.exitPointerLock?.(); show.camYaw = rig.yaw; show.yaw = rig.yaw + Math.PI; show.view = 'corps'; show.zoom = 1; showLight.visible = true; document.getElementById('hud').classList.add('showcase'); },
     onClose: () => { showLight.visible = false; input.enabled = true; player.yaw = show.yaw; document.getElementById('hud').classList.remove('showcase'); save(); },
-    rotate: (d) => { show.yaw += d; }, setView: (v) => { show.view = v; },
+    rotate: (d) => { show.yaw += d; }, setView: (v) => { show.view = v; show.zoom = 1; },
   });
   const openWardrobe = (tab) => { if (driving) { ui.hint('Descendez du véhicule pour changer de tenue', 3000); return; } wardrobe.show(tab); };
   document.getElementById('btn-wardrobe').addEventListener('click', () => (wardrobe.open ? wardrobe.hide() : openWardrobe()));
@@ -162,7 +163,8 @@ async function boot() {
       character.root.position.copy(player.pos); character.root.rotation.y = show.yaw;
       character.setFirstPerson(false); character.update(dt, { speed: 0, onGround: true });
       input.consumeJump(); input.consumeCrouch(); input.consumeLook(); ui.action(null);
-      const cam = gfx.camera, face = show.view === 'visage', d = face ? 0.85 : 2.35, h = face ? (look.sex === 'f' ? 1.69 : 1.8) * look.height * 0.925 : 0.98;
+      const cam = gfx.camera, eyeH = character.eyeHeight ?? (look.sex === 'f' ? 1.69 : 1.8) * look.height * 0.925;
+      const [d0, h] = { visage: [0.62, eyeH - 0.03], buste: [1.15, eyeH - 0.3], jambes: [1.6, eyeH * 0.32], corps: [2.45, eyeH * 0.58] }[show.view] || [2.45, eyeH * 0.58], d = d0 * show.zoom;
       const sy = Math.sin(show.camYaw), cy = Math.cos(show.camYaw), off = d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect * 0.5;
       tmp.set(player.pos.x + sy * d + cy * off, player.pos.y + h, player.pos.z + cy * d - sy * off);
       cam.position.lerp(tmp, Math.min(1, dt * 8)); cam.rotation.set(-0.03, show.camYaw, 0, 'YXZ');

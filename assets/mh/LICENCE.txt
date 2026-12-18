@@ -1,0 +1,21 @@
+Contenu de ce dossier
+=====================
+
+Tout ce dossier est dérivé de ressources placées dans le domaine public (Creative Commons Zero, CC0 1.0).
+Aucune attribution n'est exigée ; elle est donnée ici par courtoisie et pour la traçabilité.
+
+human.bin   Corps de base (maillage hm08), formes de morphologie, squelette « game_engine » et poids.
+            Source : MakeHuman / MPFB2 — https://github.com/makehumancommunity/mpfb2 (LICENSE.ASSETS.md : CC0 1.0)
+            Yeux : https://github.com/makehumancommunity/makehuman (data/eyes, CC0 depuis septembre 2020)
+pieces.bin  Coiffures, sourcils, cils, tenues et chaussures.
+tex/        Peaux, textures des pièces, masques de maquillage.
+            Source : « MakeHuman system assets » — https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/
+            (chaque fichier source porte la mention : « explicitly released as CC0 in september 2020 »,
+             Data Collection AB, Joel Palmius, Jonas Hauquier)
+            Masques de maquillage : MPFB2 (data/textures, CC0).
+eye.webp    Texture d'œil MakeHuman (CC0).
+anims.bin   Animations « Universal Animation Library » de Quaternius (CC0) — https://quaternius.com
+            adaptées au squelette MakeHuman par tools/build-anims.mjs.
+
+Texte de la licence : https://creativecommons.org/publicdomain/zero/1.0/legalcode
+Les fichiers sont produits par tools/build-human.mjs, tools/build-pieces.mjs et tools/build-anims.mjs.
