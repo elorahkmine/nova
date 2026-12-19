@@ -117,7 +117,19 @@ async function boot() {
   // le personnage est décalé à gauche de l'écran (le panneau est à droite) : il se tourne vers la caméra, pas vers l'axe de visée
   const lead = () => Math.atan(Math.tan(THREE.MathUtils.degToRad(gfx.camera.fov / 2)) * gfx.camera.aspect * 0.5);
   let saveTimer = 0; const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(), 500); };   // les curseurs n'écrivent pas la sauvegarde à chaque pixel
-  const showLight = new THREE.PointLight(0xffffff, 9, 7, 1.6); showLight.visible = false; gfx.scene.add(showLight);     // vestiaire : lumière blanche et douce pour juger couleurs et proportions
+  const showLight = new THREE.PointLight(0xffffff, 9, 7, 1.6); showLight.visible = false; gfx.scene.add(showLight);
+  // Studio du vestiaire : pendant la personnalisation, seul le personnage est dessiné, sur un fond neutre et un sol clair.
+  // (La caméra d'aperçu était posée dans le monde : un banc, un mur ou un meuble pouvait masquer presque tout le personnage.)
+  const studio = new THREE.Group(); studio.visible = false; gfx.scene.add(studio);
+  { const floor = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), new THREE.MeshStandardMaterial({ color: 0x4a4e5c, roughness: 0.95 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.002; studio.add(floor);
+    studio.add(new THREE.HemisphereLight(0xffffff, 0x50546a, 1.5)); const key = new THREE.DirectionalLight(0xfff4ea, 1.6); key.position.set(1.2, 2.4, 2.2); studio.add(key, key.target); studio.userData.key = key; }
+  const studioBg = new THREE.Color(0x30333f); let studioHidden = null;
+  const setStudio = (on) => {
+    if (on === !!studioHidden) return;
+    if (on) { studioHidden = gfx.scene.children.filter((o) => o.visible && o !== studio && o !== character.root && o !== showLight); for (const o of studioHidden) o.visible = false; gfx.scene.background = studioBg; }
+    else { for (const o of studioHidden) o.visible = true; studioHidden = null; gfx.scene.background = null; }
+    studio.visible = on;
+  };     // vestiaire : lumière blanche et douce pour juger couleurs et proportions
   const wardrobe = new WardrobeUI({
     getLook: () => look, setLook: (l) => { setLook(l); saveSoon(); }, setBare: (b) => { if (bare !== !!b) { bare = !!b; setLook(look); } }, zoom: (f) => { show.zoom = Math.min(1.7, Math.max(0.55, show.zoom * f)); },
     getOutfits: () => outfits, setOutfits: (o) => { outfits = o.slice(0, 8); save(); },
@@ -137,8 +149,8 @@ async function boot() {
     onOpen: () => { if (player.seated) player.stand(); input.enabled = false; input.reset(); document.exitPointerLock?.(); show.back = null;
       if (show.place?.stand) { show.back = player.pos.clone(); player.pos.copy(show.place.stand); player.vel?.set(0, 0, 0); }   // on se place devant le dressing ou le miroir : la caméra tient dans la pièce
       show.camYaw = show.place ? show.place.camYaw : rig.yaw; show.yaw = show.camYaw + Math.PI + lead(); show.view = 'corps'; show.zoom = 1; showLight.visible = true; showLight.intensity = show.place ? 5 : 9;
-      gfx.calm = true; sky.refresh(); document.getElementById('hud').classList.add('showcase'); },
-    onClose: () => { showLight.visible = false; gfx.calm = false; sky.refresh(); if (show.back) player.pos.copy(show.back); if (show.place) rig.yaw = show.camYaw; show.place = null; show.back = null; input.enabled = true; player.yaw = show.yaw; document.getElementById('hud').classList.remove('showcase'); save(); },
+      gfx.calm = true; sky.refresh(); setStudio(true); document.getElementById('hud').classList.add('showcase'); },
+    onClose: () => { showLight.visible = false; gfx.calm = false; setStudio(false); sky.refresh(); if (show.back) player.pos.copy(show.back); if (show.place) rig.yaw = show.camYaw; show.place = null; show.back = null; input.enabled = true; player.yaw = show.yaw; document.getElementById('hud').classList.remove('showcase'); save(); },
     rotate: (d) => { show.yaw += d; }, setView: (v) => { show.view = v; show.zoom = 1; },
     face: (a) => { show.yaw = show.camYaw + Math.PI + lead() + a; },      // 0 = de face, π/2 = de profil, π = de dos
   });
@@ -188,6 +200,7 @@ async function boot() {
       tmp.set(player.pos.x + sy * d + cy * off, player.pos.y + h, player.pos.z + cy * d - sy * off);
       cam.position.lerp(tmp, Math.min(1, dt * 8)); cam.rotation.set(-0.03, show.camYaw, 0, 'YXZ');
       showLight.position.set(player.pos.x + sy * 1.6 - cy * 0.8, player.pos.y + 2.1, player.pos.z + cy * 1.6 + sy * 0.8);
+      studio.position.copy(player.pos); studio.userData.key.target.position.set(0, 1, 0);
       focus = player.pos;
     } else if (driving) {
       const dyaw = driving.update(dt, input);
@@ -233,6 +246,7 @@ async function boot() {
     const text = String(Math.floor(clock / 60)).padStart(2, '0') + ':' + String(Math.floor(clock % 60)).padStart(2, '0');
     if (text !== lastClock) ui.clock(lastClock = text);
     gfx.night = sky.night;
+    if (studioHidden) gfx.scene.fog.density = 0;                      // studio : ni brume ni décor
     gfx.render();
   });
 

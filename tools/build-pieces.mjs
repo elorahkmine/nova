@@ -288,7 +288,7 @@ function cutSurface({ field, sub = 1, levels = [0] }) {
   return { polys, pos, nrm, F };
 }
 /** Écrit une pièce générée (obj + mhclo + mhmat + texture). `offset(p, f, n, x)` : décalage du sommet par rapport à la peau (dm) ; `paint` : dessin de la texture. */
-async function writePiece(name, { polys, pos, nrm, F }, { offset, paint, size = 256, extra = null, smooth = 0, head = '', skin = null }) {
+async function writePiece(name, { polys, pos, nrm, F }, { offset, paint, size = 256, extra = null, smooth = 0, head = '', tail = '', skin = null }) {
   const dir = path.join(GEN, name); fs.mkdirSync(dir, { recursive: true });
   const keyV = new Map(), verts = [], refs = [];
   const vid = (p) => { const k = p.v.join('_') + ':' + p.w.map((w) => w.toFixed(5)).join('_'); let i = keyV.get(k); if (i !== undefined) return i;
@@ -314,7 +314,7 @@ async function writePiece(name, { polys, pos, nrm, F }, { offset, paint, size = 
   if (extra) extra({ verts, refs, uvs, faces });                      // géométrie ajoutée (talon, semelle…)
   if (skin) fs.writeFileSync(path.join(dir, 'skin.json'), JSON.stringify(refs.map((r, i) => skin([verts[i][0] + r[6], verts[i][1] + r[7], verts[i][2] + r[8]], verts[i]))));
   fs.writeFileSync(path.join(dir, 'piece.obj'), verts.map((v) => 'v ' + v.join(' ')).join('\n') + '\n' + uvs.map((u) => 'vt ' + u.join(' ')).join('\n') + '\n' + faces.map((f) => 'f ' + f.map(([a, b]) => (a + 1) + '/' + (b + 1)).join(' ')).join('\n') + '\n');
-  fs.writeFileSync(path.join(dir, name + '.mhclo'), '# author NOVA (pièce générée par tools/build-pieces.mjs)\n# license CC0\nname ' + name + '\nobj_file piece.obj\nmaterial piece.mhmat\n' + head + 'verts 0\n' + refs.map((r) => r.join(' ')).join('\n') + '\n');
+  fs.writeFileSync(path.join(dir, name + '.mhclo'), '# author NOVA (pièce générée par tools/build-pieces.mjs)\n# license CC0\nname ' + name + '\nobj_file piece.obj\nmaterial piece.mhmat\n' + head + 'verts 0\n' + refs.map((r) => r.join(' ')).join('\n') + '\n' + tail);
   fs.writeFileSync(path.join(dir, 'piece.mhmat'), 'name ' + name + '\ndiffuseTexture piece.png\n');
   const S = size, px = Buffer.alloc(S * S * 4); let seed = 11; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i = 0; i < S * S; i++) { const g = paint ? paint((i % S) / (S - 1), 1 - Math.floor(i / S) / (S - 1), rnd) : 222 + (rnd() - 0.5) * 5; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = g; px[i * 4 + 3] = 255; }
@@ -332,18 +332,22 @@ async function makePumps(name, h) {
   const toe = { 1: [], '-1': [] }, C = { 1: [0, 0, 0], '-1': [0, 0, 0] }, heelC = { 1: [0, 0, 0, 0], '-1': [0, 0, 0, 0] };
   for (let v = 0; v < NBODY; v++) if (fw[v] > 0.5) { const sg = P[v * 3] >= 0 ? 1 : -1, u = U(P[v * 3 + 2]); if (u > 0.6) toe[sg].push(v); if (u < 0.22 && P[v * 3 + 1] - y0 < 0.3) { heelC[sg][0] += P[v * 3]; heelC[sg][3]++; } }
   for (const sg of [1, -1]) { for (const v of toe[sg]) for (let k = 0; k < 3; k++) C[sg][k] += P[v * 3 + k] / toe[sg].length; heelC[sg] = [heelC[sg][0] / heelC[sg][3], y0 - SOLE, zH + 0.4]; }
-    const field = (x, p, sc) => { const u = U(x[2]), cutH = u < 0.6 ? 0.3 + 0.22 * SM((0.3 - u) / 0.3) : 0.3 + 4 * SM((u - 0.6) / 0.09); return Math.min((sc(fw, p) - 0.5) * 3, cutH - (x[1] - y0), (CAP + 0.035 - u) * (zT - zH)); };
-  const offset = (p, f, n, x) => {
-    const sg = x[0] >= 0 ? 1 : -1, u = U(x[2]), under = SM((-n[1] - 0.45) / 0.35), th = (0.03 + 0.03 * under) * (1 - 0.8 * SM((u - CAP + 0.05) / 0.06)); let t = [x[0] + n[0] * th, x[1] + n[1] * th, x[2] + n[2] * th];
-    t[1] += (y0 - SOLE - t[1]) * under * SM((0.5 - (x[1] - y0)) / 0.3);                                                // semelle plane, d'un seul tenant sous la cambrure
-    return [t[0] - x[0], t[1] - x[1], t[2] - x[2]];
-  };
   // inclinaison : le dessous du talon doit se trouver à `h` au-dessus de la semelle de l'avant-pied, qui reste à plat
   const rise = (a) => { const c = Math.cos(a), sn = Math.sin(a), ry = (y, z) => y * c - z * sn; return ry(heelC[1][1] - A[1], heelC[1][2] - A[2]) - ry(B[1] - A[1], B[2] - A[2]) + (B[1] - (y0 - SOLE)); };
   let a0 = 0, a1 = 1.1; for (let i = 0; i < 40; i++) { const m = (a0 + a1) / 2; if (rise(m) < h) a0 = m; else a1 = m; } const pitch = (a0 + a1) / 2;
+  const ANCHOR = {}, ext = { x: [0, 0], y: [0, 0], z: [0, 0] };
+  for (const sg of [1, -1]) { const Hc = heelC[sg]; let vr = -1, bd = Infinity; for (let v = 0; v < NBODY; v++) if (fw[v] > 0.5) { const d = Math.hypot(P[v * 3] - Hc[0], P[v * 3 + 1] - Hc[1], P[v * 3 + 2] - Hc[2]); if (d < bd) { bd = d; vr = v; } } ANCHOR[sg] = vr; }
+  /* second point d'attache sous les orteils : l'avant de la chaussure suit l'os de l'avant-pied, la semelle plie à la naissance des orteils */
+  const ANCHB = {}, wb = WOF(/^ball_/); for (const sg of [1, -1]) { let vr = -1, bd = Infinity; for (let v = 0; v < NBODY; v++) if (wb[v] > 0.9 && (P[v * 3] >= 0 ? 1 : -1) === sg) { const d = Math.hypot(P[v * 3] - C[sg][0], P[v * 3 + 1] - y0, P[v * 3 + 2] - (B[2] + 0.4)); if (d < bd) { bd = d; vr = v; } } ANCHB[sg] = vr; }
+  { const L = []; for (let v = 0; v < NBODY; v++) if (fw[v] > 0.5 && P[v * 3] >= 0) L.push(v); const pick = (f) => L.reduce((a, b) => (f(b) > f(a) ? b : a));
+    const ball = L.filter((v) => Math.abs(U(P[v * 3 + 2]) - 0.68) < 0.06), bx = (f) => ball.reduce((a, b) => (f(b) > f(a) ? b : a));
+    ext.x = [bx((v) => P[v * 3]), bx((v) => -P[v * 3])]; ext.z = [pick((v) => P[v * 3 + 2]), pick((v) => -P[v * 3 + 2])]; const mid = L.filter((v) => Math.abs(U(P[v * 3 + 2]) - 0.52) < 0.07); ext.y = [mid.reduce((a, b) => (P[b * 3 + 1] > P[a * 3 + 1] ? b : a)), pick((v) => -P[v * 3 + 1])]; }
+  const scaleLine = (ax, k, [a, b]) => `${ax}_scale ${a} ${b} ${Math.abs(P[a * 3 + k] - P[b * 3 + k]).toFixed(4)}\n`;
+  const scales = scaleLine('x', 0, ext.x) + scaleLine('y', 1, ext.y) + scaleLine('z', 2, ext.z);
   const extra = ({ verts, refs, uvs, faces }) => {
     const uv = uvs.length; uvs.push([0.25, 0.01]); const uvTop = uvs.length; uvs.push([0.25, 0.5]);
-    // bout fermé : anneaux posés sur l'enveloppe convexe de l'avant-pied (les orteils ne marquent pas le cuir), resserrés en amande vers la pointe
+    // Chaussure entière en une seule forme lissée : des anneaux posés sur l'enveloppe convexe du pied, du contrefort à la pointe.
+    // Chaque anneau s'ouvre sur le dessus jusqu'au décolleté ; au-delà, le bout est fermé. Aucun raccord entre deux surfaces.
     const hull = (pts) => { pts = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
       for (const q of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); } for (const q of [...pts].reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
       return lo.slice(0, -1).concat(up.slice(0, -1)); };
@@ -351,17 +355,35 @@ async function makePumps(name, h) {
       const t = ((a[0] - c[0]) * ey - (a[1] - c[1]) * ex) / den, w = ((a[0] - c[0]) * d[1] - (a[1] - c[1]) * d[0]) / den; if (t > r && w >= -1e-6 && w <= 1 + 1e-6) r = t; } return r; };
     for (const sg of [1, -1]) {
       const FV = []; for (let v = 0; v < NBODY; v++) if (fw[v] > 0.5 && (P[v * 3] >= 0 ? 1 : -1) === sg) FV.push(v);
-      const zc0 = zH + (CAP - 0.03) * (zT - zH), z1 = zT - 0.32, zEnd = zT + 0.2, K = 9, M = 16, base = verts.length, cy = y0 + 0.13;
-      const near = (q) => { let vr = -1, bd = Infinity; for (const v of toe[sg]) { const d = Math.hypot(P[v * 3] - q[0], P[v * 3 + 1] - q[1], P[v * 3 + 2] - q[2]); if (d < bd) { bd = d; vr = v; } } return vr; };
-      const add = (q) => { const vr = near(q); verts.push([P[vr * 3], P[vr * 3 + 1], P[vr * 3 + 2]]); refs.push([vr, vr, vr, 1, 0, 0, q[0] - P[vr * 3], q[1] - P[vr * 3 + 1], q[2] - P[vr * 3 + 2]]); };
-      for (let k = 0; k < K; k++) {
-        const z = zc0 + (zEnd - zc0) * k / K, zs = Math.min(z, z1), sl = FV.filter((v) => Math.abs(P[v * 3 + 2] - zs) < 0.16 || (z >= z1 && P[v * 3 + 2] > z1 - 0.1));
-        let cx = 0; for (const v of sl) cx += P[v * 3] / sl.length; const H = hull(sl.map((v) => [P[v * 3], P[v * 3 + 1]])), sc = z > z1 ? Math.pow(1 - Math.pow((z - z1) / (zEnd - z1), 2), 0.6) : 1;
-        for (let m = 0; m < M; m++) { const an = m / M * Math.PI * 2, d = [Math.cos(an), Math.sin(an)], r = (reach(H, [cx, cy], d) + 0.035 + 0.035 * Math.max(0, 1 - k / 2)) * sc; /* premier anneau plus large : il coiffe le bord de la coque */ let y = cy + d[1] * r; if (d[1] < -0.3 || y < y0 - SOLE) y = y0 - SOLE + (1 - sc) * 0.05; add([cx + d[0] * r, y, z]); }
-      }
-      { let cx = 0; for (const v of toe[sg]) if (P[v * 3 + 2] > z1) cx += P[v * 3]; let n = toe[sg].filter((v) => P[v * 3 + 2] > z1).length; add([cx / n, y0 + 0.02, zEnd]); }
-      for (let k = 0; k + 1 < K; k++) for (let m = 0; m < M; m++) { const j = (m + 1) % M, t = Math.sin((m + 0.5) / M * Math.PI * 2) < -0.3 ? uv : uvTop; faces.push([[base + k * M + m, t], [base + k * M + j, t], [base + (k + 1) * M + j, t], [base + (k + 1) * M + m, t]]); }
-      for (let m = 0; m < M; m++) faces.push([[base + (K - 1) * M + m, uvTop], [base + (K - 1) * M + (m + 1) % M, uvTop], [base + K * M, uvTop]]);
+      const M = 34, K = 34, NA = 72, zA = zH - 0.05, z1 = zT - 0.3, zEnd = zT + 0.22, zh1 = zH + 0.16, cy = y0 + 0.15, base = verts.length, TH = 0.04;
+      // table des rayons (station, angle), lissée dans les deux sens : ni orteil ni malléole ne marque le cuir
+      const zs = Array.from({ length: M }, (_, k) => zA + (zEnd - zA) * Math.pow(k / (M - 1), 0.92)), cxs = [], R = [];
+      for (let k = 0; k < M; k++) { const z = zs[k], zq = Math.max(zh1, Math.min(z1, z)), sl = FV.filter((v) => Math.abs(P[v * 3 + 2] - zq) < 0.2 && P[v * 3 + 1] - y0 < 0.75);
+        let cx = 0; for (const v of sl) cx += P[v * 3] / sl.length; cxs.push(cx); const H = hull(sl.map((v) => [P[v * 3], P[v * 3 + 1]])), row = [];
+        for (let m = 0; m < NA; m++) { const an = m / NA * Math.PI * 2; row.push(reach(H, [cx, cy], [Math.cos(an), Math.sin(an)])); } R.push(row); }
+      const blur = (get, set, n, wrap) => { const c = Array.from({ length: n }, (_, i) => get(i)); for (let i = 0; i < n; i++) { const a = wrap ? c[(i + n - 1) % n] : c[Math.max(0, i - 1)], b = wrap ? c[(i + 1) % n] : c[Math.min(n - 1, i + 1)]; set(i, (a + 2 * c[i] + b) / 4); } };
+      for (let pass = 0; pass < 3; pass++) { for (let m = 0; m < NA; m++) blur((k) => R[k][m], (k, x) => { R[k][m] = x; }, M, false); for (let k = 0; k < M; k++) blur((m) => R[k][m], (m, x) => { R[k][m] = x; }, NA, true); }
+      for (let pass = 0; pass < 3; pass++) blur((k) => cxs[k], (k, x) => { cxs[k] = x; }, M, false);
+      const flat = y0 - SOLE;
+      const pt = (k, an) => { const z = zs[k], f = ((an / (Math.PI * 2)) % 1 + 1) % 1 * NA, m0 = Math.floor(f) % NA, r0 = R[k][m0] + (R[k][(m0 + 1) % NA] - R[k][m0]) * (f - Math.floor(f));
+        /* extrémités arrondies : pointe en amande, contrefort bombé */
+        const sc = z > z1 ? Math.pow(Math.max(0, 1 - Math.pow((z - z1) / (zEnd - z1 + 0.004), 2.2)), 0.55) : z < zh1 ? Math.pow(Math.max(0, 1 - Math.pow((zh1 - z) / (zh1 - zA + 0.003), 2)), 0.5) : 1;
+        const r = (r0 + TH) * sc, c = Math.cos(an), sn = Math.sin(an); const back = z < zh1; let y = cy + sn * (back ? (r0 + TH) * (sn > 0 ? 1 : Math.sqrt(sc)) : r);   /* le contrefort garde sa hauteur et ne s'arrondit qu'en plan */ const lift = (1 - sc) * 0.1, fl = flat + lift, e = 0.05; if (y < fl + e) y = fl + e * Math.exp((y - fl - e) / e);   /* le flanc rejoint la semelle par un arrondi, sans arête en escalier */   /* semelle plane, relevée d'un rien aux deux bouts */
+        return [cxs[k] + c * r, y, z]; };
+      // décolleté : contrefort haut, flancs échancrés, puis la ligne remonte et se referme en arrondi sur le cou-de-pied
+      const topline = (u) => u < 0.56 ? 0.3 + 0.15 * SM((0.3 - u) / 0.3) : 0.3 + 0.2 * Math.pow((u - 0.56) / 0.13, 2);
+      const PHI0 = Math.PI / K, phi = [];
+      for (let k = 0; k < M; k++) { const yl = y0 + topline(U(zs[k])); let f = PHI0; for (let i = 0; i <= 200; i++) { const a = i / 200 * Math.PI * 0.98; if (Math.min(pt(k, Math.PI / 2 + a)[1], pt(k, Math.PI / 2 - a)[1]) <= yl) { f = Math.max(PHI0, a); break; } if (i === 200) f = Math.PI * 0.98; } phi.push(U(zs[k]) < 0.5 ? Math.max(f, 0.3) : f); }   /* à l'arrière, l'ouverture reste large : le contrefort s'arrondit sans se refermer */
+      for (let pass = 0; pass < 4; pass++) blur((k) => phi[k], (k, x) => { phi[k] = Math.max(PHI0, x); }, M, false);
+      const closed = phi.map((f, k) => f < PHI0 * 1.6 && U(zs[k]) > 0.5);
+      const add = (q) => { const va = ANCHOR[sg], vb = ANCHB[sg], t = SM((q[2] - (B[2] - 0.25)) / 0.5), r = [0, 1, 2].map((k) => P[va * 3 + k] * (1 - t) + P[vb * 3 + k] * t);   /* la chaussure suit deux points du pied (talon, orteils), à l'échelle du pied : forme lisse, semelle qui plie */ verts.push(r); refs.push([va, vb, va, 1 - t, t, 0, q[0] - r[0], q[1] - r[1], q[2] - r[2]]); return q; };
+      const Q = [];
+      for (let k = 0; k < M; k++) { const f = closed[k] ? PHI0 : phi[k], row = []; for (let i = 0; i < K; i++) row.push(add(pt(k, Math.PI / 2 + f + (2 * Math.PI - 2 * f) * i / (K - 1)))); Q.push(row); }
+      const tipA = verts.length; add([cxs[M - 1], y0 + 0.13, zEnd + 0.01]); const tipB = verts.length; add([cxs[0], Q[0][0][1], zA - 0.006]);   /* le sommet arrière monte au bord du contrefort : pas de fente */
+      const tx = (a, b) => (Q[a[0]][a[1]][1] + Q[b[0]][b[1]][1]) / 2 < flat + 0.022 ? uv : uvTop;
+      for (let k = 0; k + 1 < M; k++) { for (let i = 0; i + 1 < K; i++) { const t = tx([k, i], [k + 1, i + 1]); faces.push([[base + k * K + i, t], [base + k * K + i + 1, t], [base + (k + 1) * K + i + 1, t], [base + (k + 1) * K + i, t]]); }
+        if (closed[k + 1]) faces.push([[base + k * K + K - 1, uvTop], [base + k * K, uvTop], [base + (k + 1) * K, uvTop], [base + (k + 1) * K + K - 1, uvTop]]); }   /* dessus du bout fermé et fond arrondi du décolleté */
+      for (let i = 0; i < K; i++) { const j = (i + 1) % K; faces.push([[base + (M - 1) * K + i, uvTop], [base + (M - 1) * K + j, uvTop], [tipA, uvTop]]); if (i + 1 < K) faces.push([[base + i + 1, uvTop], [base + i, uvTop], [tipB, uvTop]]); }
     }
     for (const sg of [1, -1]) {
       const Hc = heelC[sg]; let vr = -1, bd = Infinity; for (let v = 0; v < NBODY; v++) if (fw[v] > 0.5) { const d = Math.hypot(P[v * 3] - Hc[0], P[v * 3 + 1] - Hc[1], P[v * 3 + 2] - Hc[2]); if (d < bd) { bd = d; vr = v; } }
@@ -376,7 +398,9 @@ async function makePumps(name, h) {
   // coque rigide : l'arrière suit l'os du pied, le bout celui de l'avant-pied ; la semelle plie entre les deux, sous l'articulation des orteils
   const iF = { 1: HH.bones.findIndex((b) => b.name === 'foot_l'), '-1': HH.bones.findIndex((b) => b.name === 'foot_r') }, iB = { 1: HH.bones.findIndex((b) => b.name === 'ball_l'), '-1': HH.bones.findIndex((b) => b.name === 'ball_r') }, uB = U(B[2]);
   const skin = (x) => { const sg = x[0] >= 0 ? 1 : -1, k = SM((U(x[2]) - (uB - 0.09)) / 0.18); return k <= 0.004 ? [[iF[sg], 1]] : k >= 0.996 ? [[iB[sg], 1]] : [[iF[sg], 1 - k], [iB[sg], k]]; };
-  await writePiece(name, cutSurface({ field, levels: [0, 0.1] }), { offset, extra, skin, smooth: 3, head: 'heel_pitch ' + pitch.toFixed(4) + '\n', paint: (u, v, rnd) => v < 0.07 ? 74 + (rnd() - 0.5) * 6 : 226 + (rnd() - 0.5) * 3 });
+  // la peau des orteils, enfermée dans le bout, n'est plus dessinée : elle ne peut pas traverser le cuir
+  const del = []; for (let v = 0; v < NBODY; v++) if (fw[v] > 0.5 && U(P[v * 3 + 2]) > 0.77) del.push(v);
+  await writePiece(name, { polys: [], pos: null, nrm: null, F: null }, { offset: null, extra, skin, smooth: 0, head: 'heel_pitch ' + pitch.toFixed(4) + '\n' + scales, tail: 'delete_verts\n' + del.join(' ') + '\n', paint: (u, v, rnd) => v < 0.07 ? 74 + (rnd() - 0.5) * 6 : 226 + (rnd() - 0.5) * 3 });
   console.log(name, ': talon', (h * 10).toFixed(1), 'cm, inclinaison du pied', (pitch * 180 / Math.PI).toFixed(1), '°');
 }
 

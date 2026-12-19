@@ -135,7 +135,7 @@ function buildPieces({ H, get, has }) {
  *  nvG = (hauteur en repères anatomiques, position le long du bras, encolure) ; nvL = (écart à l'axe de la jambe en x et z, hauteur) pour les mailles.
  *  Hauteur : 0 plante, 1 cheville, 2 genou, 3 entrejambe, 4 taille, 5 dessous de poitrine, 6 aisselle, 7 base du cou. Bras : 0 épaule, 1 coude, 2 poignet, 3 doigts (négatif sur le tronc). */
 function garmentAttributes(D, sex, sI, sW) {
-  const P = D.pos[sex], g = new Float32Array(D.N * 3), l = new Float32Array(D.N * 3);
+  const P = D.pos[sex], g = new Float32Array(D.N * 3), l = new Float32Array(D.N * 4);
   const jp = (n) => { const o = [0, 0, 0], q = D.joints[D.bi[n]]; for (const i of q) for (let k = 0; k < 3; k++) o[k] += P[i * 3 + k] / q.length; return o; };
   const wOf = (i, re) => { let t = 0; for (let k = 0; k < 4; k++) if (sW[i * 4 + k] && re.test(D.bones[sI[i * 4 + k]].name)) t += sW[i * 4 + k]; return t / 255; };
   let sole = Infinity, yc = Infinity;
@@ -155,7 +155,7 @@ function garmentAttributes(D, sex, sI, sW) {
   const SL = 0.2, y0 = sole, ns = Math.ceil((marks[4] + 1.2 - y0) / SL) + 1, acc = Array.from({ length: ns }, () => [0, 0, 0, 0, 0, 0]), ankleZ = legs.l[2][2];
   for (let i = 0; i < BODY_VERTS; i++) {
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], k = Math.round((y - y0) / SL); if (k < 0 || k >= ns) continue;
-    if (wOf(i, /^(thigh|calf|foot|ball)/) > 0.5) { acc[k][0] += Math.abs(x); acc[k][1] += z; acc[k][2]++; }
+    if (wOf(i, /^(thigh|calf)/) > 0.5) { acc[k][0] += Math.abs(x); acc[k][1] += z; acc[k][2]++; }   /* sans le pied : l'axe reste celui de la cheville jusqu'au sol */
     if (wOf(i, /^(pelvis|spine|thigh)/) > 0.5) { acc[k][3] += z; acc[k][4]++; }
   }
   const tab = acc.map((q) => ({ cx: q[2] ? q[0] / q[2] : NaN, cz: q[2] ? q[1] / q[2] : NaN, tz: q[4] ? q[3] / q[4] : NaN, r: 0, rt: 0, n: 0, nt: 0, v: 0 }));
@@ -166,7 +166,7 @@ function garmentAttributes(D, sex, sI, sW) {
   smooth('cx'); smooth('cz'); smooth('tz');
   for (let i = 0; i < BODY_VERTS; i++) {
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], k = Math.round((y - y0) / SL); if (k < 0 || k >= ns) continue; const t = tab[k];
-    if (wOf(i, /^(thigh|calf|foot|ball)/) > 0.5) { t.r += Math.hypot(Math.abs(x) - t.cx, z - t.cz); t.n++; }
+    if (wOf(i, /^(thigh|calf)/) > 0.5) { t.r += Math.hypot(Math.abs(x) - t.cx, z - t.cz); t.n++; }
     if (wOf(i, /^(pelvis|spine|thigh)/) > 0.5) { t.rt += Math.hypot(x, z - t.tz); t.nt++; }
   }
   const kA = Math.round((marks[1] + 0.5 - y0) / SL);
@@ -175,15 +175,46 @@ function garmentAttributes(D, sex, sI, sW) {
     const t = tab[k], up = sm((y0 + k * SL - yc + 0.25) / 1.1); t.R = Math.max(tab[kA].r, t.r * (1 - up) + t.rt * up);
   }
   smooth('R', 2); for (const t of tab) t.Rs = t.R;
-  for (let k = 1; k < ns; k++) tab[k].v = tab[k - 1].v + SL * MESH_N / (Math.PI * (tab[k - 1].Rs + tab[k].Rs));
-  const slice = (y) => { const f = Math.min(ns - 1.001, Math.max(0, (y - y0) / SL)), k = Math.floor(f), u = f - k, a = tab[k], b = tab[k + 1], m = (q) => a[q] + (b[q] - a[q]) * u;
-    return { cx: m('cx'), cz: m('cz'), tz: m('tz'), v: m('v') + (y < y0 ? (y - y0) * MESH_N / (2 * Math.PI * tab[0].Rs) : 0) }; };
-  // trame des mailles en un point quelconque (corps de base) : sert à la peau et aux pièces portées sous des collants
+  // Résille : mailles de taille constante sur la peau. Autour de chaque demi-corps, on mesure la longueur d'arc réelle depuis la ligne
+  // extérieure de la jambe (couture de côté) ; les deux moitiés se rejoignent en miroir à l'intérieur de la cuisse puis au milieu du bassin.
+  const NB = 36, axisOf = (ye) => { const f = Math.min(ns - 1.001, Math.max(0, (ye - y0) / SL)), k = Math.floor(f), u = f - k, a = tab[k], b = tab[k + 1], up = sm((ye - yc + 1.2) / 3.0), m = (q) => a[q] + (b[q] - a[q]) * u; return [m('cx') * (1 - up), m('cz') * (1 - up) + m('tz') * up]; };
+  const rad = Array.from({ length: ns }, () => ({ s: new Float64Array(NB), n: new Float64Array(NB), r: new Float64Array(NB) }));
+  for (let i = 0; i < BODY_VERTS; i++) {
+    const y = P[i * 3 + 1], k = Math.round((y - y0) / SL); if (k < kA || k >= ns || wOf(i, /^(thigh|calf|pelvis|spine)/) < 0.5) continue;
+    const ax = axisOf(y), dx = Math.abs(P[i * 3]) - ax[0], dz = P[i * 3 + 2] - ax[1], b = Math.min(NB - 1, Math.floor((Math.atan2(dz, dx) + Math.PI) / (2 * Math.PI) * NB));
+    rad[k].s[b] += Math.hypot(dx, dz); rad[k].n[b]++;
+  }
+  for (let k = kA; k < ns; k++) { const q = rad[k]; let any = false; for (let b = 0; b < NB; b++) if (q.n[b]) any = true;
+    for (let b = 0; b < NB; b++) { if (q.n[b]) { q.r[b] = q.s[b] / q.n[b]; continue; } if (!any) { q.r[b] = tab[k].R; continue; }
+      let lo = 1, hi = 1; while (!q.n[(b - lo + NB * 4) % NB]) lo++; while (!q.n[(b + hi) % NB]) hi++; const A = (b - lo + NB * 4) % NB, B = (b + hi) % NB; q.r[b] = (q.s[A] / q.n[A] * hi + q.s[B] / q.n[B] * lo) / (lo + hi); } }
+  for (let k = 0; k < kA; k++) rad[k].r.set(rad[kA].r);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let k = 0; k < ns; k++) { const c = Array.from(rad[k].r); for (let b = 0; b < NB; b++) rad[k].r[b] = (c[(b + NB - 1) % NB] + 2 * c[b] + c[(b + 1) % NB]) / 4; }
+    for (let b = 0; b < NB; b++) { const c = rad.map((q) => q.r[b]); for (let k = 0; k < ns; k++) rad[k].r[b] = (c[Math.max(0, k - 1)] + 2 * c[k] + c[Math.min(ns - 1, k + 1)]) / 4; }
+  }
+  // arc cumulé aux bords des secteurs, compté depuis l'extérieur (angle 0), positif vers l'avant
+  const DP = 2 * Math.PI / NB, H2 = NB / 2;
+  for (let k = 0; k < ns; k++) { const q = rad[k], A = q.A = new Float64Array(NB + 1); for (let b = H2; b < NB; b++) A[b + 1] = A[b] + q.r[b] * DP; for (let b = H2 - 1; b >= 0; b--) A[b] = A[b + 1] - q.r[b] * DP;
+    const ring = 1 - sm((y0 + k * SL - yc + 0.1) / 0.6), Lf = A[NB], Lb = -A[0], Lm = (Lf + Lb) / 2;   /* anneau fermé sous l'entrejambe : les deux demi-tours sont égalisés, les mailles se raccordent à l'intérieur de la cuisse */
+    q.af = 1 + (Lm / Lf - 1) * ring; q.ab = 1 + (Lm / Lb - 1) * ring; q.L = Lm * ring + Math.max(Lf, Lb) * (1 - ring); }
+  const arcAt = (k, ph) => { const q = rad[k], f = Math.min(NB - 1e-6, Math.max(0, (ph + Math.PI) / DP)), b = Math.floor(f), a = q.A[b] + (q.A[b + 1] - q.A[b]) * (f - b); return a * (a >= 0 ? q.af : q.ab); };
+  // trame des mailles en un point quelconque (corps de base) : sert à la peau et aux pièces portées sous des collants.
+  // Sortie : un vecteur dont l'angle, multiplié par la longueur, donne le rang de la maille autour de la jambe ; puis le rang en hauteur.
+  // Sous la cheville, le tube de la jambe se coude vers l'avant comme un bas : la hauteur se poursuit le long du pied, le tour se compte autour du pied.
+  const Oy = marks[1] + 0.4, axO = axisOf(Oy), rho0 = 0.7, Oz = axO[1] + rho0, RV = 0.95;   /* pli du cou-de-pied : le coude tourne autour de lui */
+  // centre du pied, tranche par tranche vers les orteils : le tour se compte autour du pied lui-même
+  const FB = 0.2, fbox = []; for (let i = 0; i < BODY_VERTS; i++) { const z = P[i * 3 + 2], y = P[i * 3 + 1]; if (z < Oz || y > Oy || wOf(i, /^(foot|ball)/) < 0.5) continue; const b = Math.floor((z - Oz) / FB), q = fbox[b] || (fbox[b] = [1e9, -1e9, 0, 0]); q[0] = Math.min(q[0], y); q[1] = Math.max(q[1], y); q[2] += Math.abs(P[i * 3]); q[3]++; }
+  const fmid = []; for (let b = 0; b < fbox.length; b++) { const q = fbox[b] || fbox[b - 1]; fbox[b] = q; fmid.push([(q[0] + q[1]) / 2, q[2] / q[3]]); }
+  for (let pass = 0; pass < 2; pass++) { const c = fmid.map((q) => q.slice()); for (let b = 0; b < c.length; b++) for (let j = 0; j < 2; j++) fmid[b][j] = (c[Math.max(0, b - 1)][j] + 2 * c[b][j] + c[Math.min(c.length - 1, b + 1)][j]) / 4; }
+  const footMid = (dz, j) => { const f = Math.min(fmid.length - 1.001, Math.max(0, dz / FB - 0.5)), b = Math.floor(f); return fmid[b][j] + (fmid[b + 1][j] - fmid[b][j]) * (f - b); };
   const legAt = (x, y, z, out, o) => {
-    const ye = y - Math.max(0, z - ankleZ - 0.45) * 0.9 * sm((marks[1] + 0.9 - y) / 0.7), sl = slice(ye), up = sm((ye - yc + 1.2) / 3.0);   /* l'axe rejoint le corps sur 30 cm : sans cisaillement visible à l'entrejambe */
-    // de part et d'autre du plan médian, les deux axes de jambe se raccordent sans pli : le décalage s'annule en douceur sur une bande d'autant plus large qu'il est grand
-    const c = sl.cx * (1 - up), w = 0.3 + 2.2 * c * sm((ye - yc - 0.1) / 0.7), t = Math.max(-1, Math.min(1, x / w));
-    out[o] = x - t * (1.5 - 0.5 * t * t) * c; out[o + 1] = z - (sl.cz * (1 - up) + sl.tz * up); out[o + 2] = sl.v;
+    const dy = y - Oy, dz = z - Oz; let ye = y, zr, v, ax;
+    if (dy >= 0) { ax = axisOf(y); zr = z - ax[1]; v = y - y0; }
+    else { ye = Oy; ax = axO; if (dz <= 0) { const be = Math.atan2(-dy, -dz); zr = rho0 - Math.hypot(dy, dz); v = Oy - y0 - RV * be; } else { const t = sm(dz / 0.5); zr = y - ((Oy - rho0) * (1 - t) + footMid(dz, 0) * t); ax = [axO[0] * (1 - t) + footMid(dz, 1) * t, 0]; v = Oy - y0 - RV * Math.PI / 2 - dz; } }
+    const ph = Math.atan2(zr, Math.abs(x) - ax[0]);
+    const f = Math.min(ns - 1.001, Math.max(0, (ye - y0) / SL)), k = Math.floor(f), u = f - k, arc = arcAt(k, ph) * (1 - u) + arcAt(k + 1, ph) * u, L = rad[k].L * (1 - u) + rad[k + 1].L * u;
+    const ps = Math.max(-1, Math.min(1, arc / L)) * Math.PI;
+    out[o] = Math.sin(ps); out[o + 1] = Math.cos(ps); out[o + 2] = v / MESH_CELL; out[o + 3] = L / (Math.PI * MESH_CELL);
   };
   for (let i = 0; i < D.N; i++) {
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], sd = x >= 0 ? 'l' : 'r', A = arms[sd];
@@ -203,11 +234,11 @@ function garmentAttributes(D, sex, sI, sW) {
     g[i * 3] = hOf(y); g[i * 3 + 1] = a; g[i * 3 + 2] = n;
     // mailles : angle autour de l'axe réel de la jambe (centre de chaque tranche) ; au-dessus de l'entrejambe l'axe rejoint celui du corps.
     // La hauteur est comptée en mailles, d'autant plus serrées que la jambe est fine : les losanges restent réguliers de la cheville à la hanche.
-    legAt(x, y, z, l, i * 3);
+    legAt(x, y, z, l, i * 4);
   }
-  const G = new Float32Array(D.V * 3), Lg = new Float32Array(D.V * 3);
-  for (let r = 0; r < D.V; r++) for (let k = 0; k < 3; k++) { G[r * 3 + k] = g[D.weld[r] * 3 + k]; Lg[r * 3 + k] = l[D.weld[r] * 3 + k]; }
-  return { g: new THREE.BufferAttribute(G, 3), l: new THREE.BufferAttribute(Lg, 3), raw: l, legAt, P };
+  const G = new Float32Array(D.V * 3), Lg = new Float32Array(D.V * 4);
+  for (let r = 0; r < D.V; r++) { for (let k = 0; k < 3; k++) G[r * 3 + k] = g[D.weld[r] * 3 + k]; for (let k = 0; k < 4; k++) Lg[r * 4 + k] = l[D.weld[r] * 4 + k]; }
+  return { g: new THREE.BufferAttribute(G, 3), l: new THREE.BufferAttribute(Lg, 4), raw: l, legAt, P };
 }
 
 /** Par sommet : étendue des sous-vêtements de base. Calculé une fois par sexe sur le corps de base. */
@@ -269,7 +300,7 @@ const GLSL_LAYER = `
     col = mix(col, g.rgb * (0.78 + lum * 0.6), a); mat = mix(mat, m, a); mask = max(mask, a);
   }
   float nvEdge(float x, float t) { return clamp((x - t) / (fwidth(x) + 1e-5) + 0.5, 0.0, 1.0); }`;
-const MESH_N = 22;   // résille : nombre de mailles autour d'une jambe (entier : le motif se referme sans raccord)
+const MESH_CELL = 0.125;   // résille : côté d'une maille sur la peau, en décimètres du corps de base (constant de la cheville à la taille)
 
 function skinMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, envMapIntensity: 0.6 });
@@ -280,11 +311,11 @@ function skinMaterial() {
   m.userData.cloth = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 nvG; attribute vec3 nvL; attribute float aUnder; varying vec3 vG; varying vec3 vL; varying float vUnder; varying vec2 vGUv;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 nvG; attribute vec4 nvL; attribute float aUnder; varying vec3 vG; varying vec4 vL; varying float vUnder; varying vec2 vGUv;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = nvG; vL = nvL; vUnder = aUnder; vGUv = uv;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying float vUnder; varying vec2 vGUv;
-        uniform vec4 uLay[6]; uniform vec4 uLayM[6]; uniform vec4 uLayR[6]; uniform float uLayN[6]; varying vec3 vG; varying vec3 vL; uniform vec3 uSkinTint; uniform vec4 uUnder; uniform vec4 uUnderMat; uniform vec4 uLips; uniform vec4 uLids; uniform vec4 uNails; uniform sampler2D uFaceMask;${GLSL_LAYER}`)
+        uniform vec4 uLay[6]; uniform vec4 uLayM[6]; uniform vec4 uLayR[6]; uniform float uLayN[6]; varying vec3 vG; varying vec4 vL; uniform vec3 uSkinTint; uniform vec4 uUnder; uniform vec4 uUnderMat; uniform vec4 uLips; uniform vec4 uLids; uniform vec4 uNails; uniform sampler2D uFaceMask;${GLSL_LAYER}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         diffuseColor.rgb *= uSkinTint;
         vec3 cFm = texture2D(uFaceMask, vGUv).rgb;
@@ -296,7 +327,7 @@ function skinMaterial() {
         float cLum = dot(diffuseColor.rgb, vec3(0.3333));
         vec2 cUv = vec2(vGUv.x + vGUv.y, vGUv.x - vGUv.y) * 70.0;
         // jambes et bassin : mailles comptées autour de la jambe (nombre entier : aucun raccord) et le long de sa hauteur
-        if (vG.x < 4.02 && vG.y < 0.0) { float cu = atan(vL.x, vL.y) * ${(MESH_N / (2 * Math.PI)).toFixed(5)}, cv = vL.z; cUv = vec2(cu + cv, cu - cv); }
+        if (vG.x < 4.02 && vG.y < 0.0) { float cu = atan(vL.x, vL.y) * vL.w, cv = vL.z; cUv = vec2(cu + cv, cu - cv); }
         // sous-vêtements : une doublure opaque d'abord, le motif de la matière (dentelle…) se dessine dessus, jamais sur la peau
         float cU = uUnder.a * smoothstep(0.42, 0.58, vUnder);
         diffuseColor.rgb = mix(diffuseColor.rgb, uUnder.rgb * 0.5, cU);
@@ -334,8 +365,8 @@ function pieceMaterial(pc) {
     m.onBeforeCompile = (s) => {
       s.uniforms.uAccent = m.userData.accent; s.uniforms.uPat = m.userData.pat; s.uniforms.uOver = m.userData.over; s.uniforms.uOverPat = m.userData.overPat; s.uniforms.uFlat = m.userData.flat;
       const leg = LEG_KINDS.has(k);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;' + (leg ? ' attribute vec3 nvL;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = ' + (leg ? 'nvL' : 'position') + ';');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPat; uniform vec4 uOver; uniform float uOverPat; uniform float uFlat; uniform vec4 uAccent; varying vec3 vObjPos;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uAccent.rgb * nvAcc * 1.6;').replace('#include <map_fragment>', `float nvAcc = 0.0;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;' + (leg ? ' attribute vec4 nvL; varying float vObjL;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = ' + (leg ? 'nvL.xyz; vObjL = nvL.w' : 'position') + ';');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPat; uniform vec4 uOver; uniform float uOverPat; uniform float uFlat; uniform vec4 uAccent; varying vec3 vObjPos;' + (leg ? ' varying float vObjL;' : '')).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uAccent.rgb * nvAcc * 1.6;').replace('#include <map_fragment>', `float nvAcc = 0.0;
         #include <map_fragment>
         #ifdef USE_MAP
         if (uFlat > 0.5) diffuseColor.rgb = diffuse;                  // sous un vêtement opaque : la pièce n'est plus que du relief, dans la matière du vêtement
@@ -345,7 +376,7 @@ function pieceMaterial(pc) {
         else if (uPat > 2.5) diffuseColor.rgb *= 0.9 + 0.1 * step(0.5, fract((vMapUv.x * 2.0 + vMapUv.y) * 150.0));   // sergé du denim
         #endif
         if (uOver.a > 0.0) {                                           // vêtement ajouré porté par-dessus (collants résille, haut en dentelle) : ses mailles passent sur la pièce
-          ${LEG_KINDS.has(k) ? `float cu = atan(vObjPos.x, vObjPos.y) * ${(MESH_N / (2 * Math.PI)).toFixed(5)}; vec2 c = vec2(cu + vObjPos.z, cu - vObjPos.z)` : 'vec2 c0 = vec2(atan(vObjPos.x, vObjPos.z) * 0.13, vObjPos.y) / 0.034, c = vec2(c0.x + c0.y, c0.x - c0.y)'}, f = abs(fract(c) - 0.5); float a = uOver.a;
+          ${LEG_KINDS.has(k) ? `float cu = atan(vObjPos.x, vObjPos.y) * vObjL; vec2 c = vec2(cu + vObjPos.z, cu - vObjPos.z)` : 'vec2 c0 = vec2(atan(vObjPos.x, vObjPos.z) * 0.13, vObjPos.y) / 0.034, c = vec2(c0.x + c0.y, c0.x - c0.y)'}, f = abs(fract(c) - 0.5); float a = uOver.a;
           if (uOverPat < 1.5) a *= step(0.385, max(f.x, f.y)); else if (uOverPat > 4.5) { vec2 h = fract(c * 0.5) - 0.5; a *= 0.5 + 0.5 * (1.0 - smoothstep(0.13, 0.17, length(h))); } else if (uOverPat > 3.5) a *= 0.56; else { float d = length(f); a *= min(1.0, 0.5 + 0.5 * step(0.3, d) * step(d, 0.48) + 0.25 * step(0.44, max(f.x, f.y))); }
           diffuseColor.rgb = mix(diffuseColor.rgb, uOver.rgb * 0.9, a);
         }`);
@@ -533,10 +564,10 @@ export class Human {
     // pièces portées sous des collants : elles reprennent la trame des mailles de la peau (mêmes coordonnées, lues aux points d'attache)
     if (LEG_KINDS.has(pc.kind) && mesh.userData.legSex !== this.sex) {
       // (calculée à la position de repos du sommet sur le corps de base, et non à ses points d'attache : une pièce lissée a glissé le long de la peau)
-      mesh.userData.legSex = this.sex; const G = HumanAssets.data.garb[this.sex], B = G.P, m = pv.length, out = new Float32Array(m * 3), q = [0, 0, 0];
+      mesh.userData.legSex = this.sex; const G = HumanAssets.data.garb[this.sex], B = G.P, m = pv.length, out = new Float32Array(m * 4), q = [0, 0, 0];
       const s0 = pc.scale.map((s, ax) => s ? Math.abs(B[s[0] * 3 + ax] - B[s[1] * 3 + ax]) / s[2] : 1);
-      for (let r = 0; r < m; r++) { const o = pv[r] * 3; for (let k = 0; k < 3; k++) q[k] = B[pr[o] * 3 + k] * pw[o] + B[pr[o + 1] * 3 + k] * pw[o + 1] + B[pr[o + 2] * 3 + k] * pw[o + 2] + po[o + k] * s0[k]; G.legAt(q[0], q[1], q[2], out, r * 3); }
-      g.setAttribute('nvL', new THREE.BufferAttribute(out, 3));
+      for (let r = 0; r < m; r++) { const o = pv[r] * 3; for (let k = 0; k < 3; k++) q[k] = B[pr[o] * 3 + k] * pw[o] + B[pr[o + 1] * 3 + k] * pw[o + 1] + B[pr[o + 2] * 3 + k] * pw[o + 2] + po[o + k] * s0[k]; G.legAt(q[0], q[1], q[2], out, r * 4); }
+      g.setAttribute('nvL', new THREE.BufferAttribute(out, 4));
     }
     const sc = pc.scale.map((s, ax) => s ? Math.abs(P[s[0] * 3 + ax] - P[s[1] * 3 + ax]) / s[2] : 0.1);
     for (let i = 0; i < n; i++) {

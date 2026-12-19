@@ -50,8 +50,8 @@ const N0 = { cut: 'aucun', mat: 'coton', color: '#101014' }, P = (cut, mat, colo
       // étendue verticale d'une pièce portée, au repos (géométrie posée sur le corps courant, en mètres)
       window.span = (k) => { const m = NOVA.player.character.parts[k]?.mesh; if (!m || !m.visible) return null; const a = m.geometry.attributes.position.array; let lo = 1e9, hi = -1e9, wx = 0; for (let i = 0; i < a.length; i += 3) { if (a[i + 1] < lo) lo = a[i + 1]; if (a[i + 1] > hi) hi = a[i + 1]; if (Math.abs(a[i]) > wx) wx = Math.abs(a[i]); } return { lo, hi, wx, n: a.length / 3, id: NOVA.player.character.parts[k].pc.id, finite: a.every(Number.isFinite) }; };
       // régularité d'une trame : rapport entre le pas vertical des mailles (cellules par mètre) le plus fort et le plus faible, le long des arêtes assez hautes
-      window.weave = (mesh, sel) => { const g = mesh.geometry, a = g.attributes.nvL.array, p = g.attributes.position.array, ix = g.index.array, r = [];
-        for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const i = ix[t + e], j = ix[t + (e + 1) % 3], dy = p[i * 3 + 1] - p[j * 3 + 1]; if (Math.abs(dy) < 0.004 || (sel && !(sel(i) && sel(j)))) continue; r.push((a[i * 3 + 2] - a[j * 3 + 2]) / dy); }
+      window.weave = (mesh, sel) => { const g = mesh.geometry, a = g.attributes.nvL.array, S = g.attributes.nvL.itemSize, p = g.attributes.position.array, ix = g.index.array, r = [];
+        for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) { const i = ix[t + e], j = ix[t + (e + 1) % 3], dy = p[i * 3 + 1] - p[j * 3 + 1]; if (Math.abs(dy) < 0.004 || (sel && !(sel(i) && sel(j)))) continue; r.push((a[i * S + 2] - a[j * S + 2]) / dy); }
         r.sort((x, y) => x - y); return { n: r.length, p10: r[Math.floor(r.length * 0.1)], p50: r[Math.floor(r.length * 0.5)], p90: r[Math.floor(r.length * 0.9)] }; };
     });
     const look = (o) => E((o) => setLook(o), o);
@@ -116,7 +116,7 @@ const N0 = { cut: 'aucun', mat: 'coton', color: '#101014' }, P = (cut, mat, colo
         return { calf, thigh, pt, over: c.parts.panty.mesh.material.userData.over.value.w }; });
       const name = `${sex === 'f' ? 'femme' : 'homme'}${Object.keys(morphs).length ? ' ' + JSON.stringify(morphs) : ''}`, q = (w) => w.p90 / w.p10;
       T(`résille régulière sur le mollet et la cuisse — ${name}`, r.calf.n > 200 && r.thigh.n > 200 && r.calf.p10 > 0 && r.thigh.p10 > 0 && q(r.calf) < 1.6 && q(r.thigh) < 1.6, `pas des mailles : mollet ×${q(r.calf).toFixed(2)}, cuisse ×${q(r.thigh).toFixed(2)}`);
-      T(`mailles plus serrées là où la jambe est fine (losanges réguliers) — ${name}`, r.calf.p50 > r.thigh.p50 * 1.1, `${r.calf.p50.toFixed(0)} mailles/m au mollet, ${r.thigh.p50.toFixed(0)} à la cuisse`);
+      T(`mailles de même taille du mollet à la cuisse (losanges réguliers) — ${name}`, Math.abs(r.calf.p50 / r.thigh.p50 - 1) < 0.08, `${r.calf.p50.toFixed(0)} mailles/m au mollet, ${r.thigh.p50.toFixed(0)} à la cuisse`);
       T(`résille continue sur la culotte portée dessous — ${name}`, r.over > 0 && r.pt.n > 100 && r.pt.p10 > 0 && q(r.pt) < 1.6, `pas des mailles ×${q(r.pt).toFixed(2)}`);
       if (full && !Object.keys(morphs).length) await shot('resille-' + sex);
     }
