@@ -233,3 +233,17 @@ Tests : `node tests/phase7.test.js`.
 Reconstruction des pièces : `node tools/build-pieces.mjs <makehuman> <mpfb/data> <packs>` (sources CC0, voir `assets/mh/CREDITS.txt`).
 
 Tests : `node tests/phase8.test.js`.
+
+## Ajouts de la version 0.7.1 — correctif du moteur vestimentaire
+
+- **Aperçu de la garde-robe** (`src/main.js`) : tant que la garde-robe est ouverte, le décor est masqué image par image et le personnage est présenté sur un studio neutre, avec son propre éclairage ; le décor revient à la fermeture.
+- **Pièces moulées sur un corps « sans pointe »** (`tools/build-pieces.mjs`, `noApex`) : soutiens-gorge sans couture et hauts sont taillés sur une copie du corps où la pointe de la poitrine est remplacée par une membrane tendue ; les sommets concernés sont rattachés à un triangle fixe du pourtour pour rester lisses sous toutes les morphologies.
+- **Coupes géométriques** : encolures, emmanchures, dos et échancrures sont des lignes lisses (arrondis `smin`, `fillet`, `scoop`), jamais des seuils sur les poids des os (qui donnaient des bords en dents de scie). L'aine des culottes suit les poids du bassin lissés sur le maillage.
+- **Lissage le long de la normale** : le lissage des pièces générées ne fait plus glisser les sommets sur la peau.
+- **Hauts modelés** (`top_*`, `top_*_m`) : emplacement `top` de `Human`, choisi par `Wardrobe.dress()` ; sous un haut modelé, ni coupe peinte ni soutien-gorge ne sont dessinés. Une matière ajourée garde la coupe peinte et la lingerie visible.
+- **Haut par-dessus le short** (`Human.fit`) : le short est ajusté avant le haut ; le bas du haut est alors écarté du corps de l'épaisseur de la ceinture.
+- **Pantalon opaque** (`Wardrobe.dress`) : la culotte, entièrement cachée, n'est pas dessinée (aucune marque sous le tissu) ; sous un collant, elle reste portée.
+- **Jupe** (`SKIRTS` dans l'outil) : au milieu, le tissu suit les deux jambes à parts égales (un seul pan, sans déchirure) et la peau des cuisses est retirée jusqu'à l'ourlet.
+- **Résille** : mailles de taille constante (coordonnées `nvL` à quatre composantes), y compris sur le pied.
+- **Tests** : `tests/phase9.test.js` (aperçu, résille, escarpins, hauts, bonnets, couches et jonctions, changements rapides, marche, portrait) sur les trois profils graphiques.
+

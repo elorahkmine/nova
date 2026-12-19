@@ -50,6 +50,16 @@ panty_lace        punkduck_french_lingerie_mini_briefs        punkduck          
 panty_sport       punkduck_sport_briefs                       punkduck              CC BY 3.0
 panty_shorty      elvs_crude_bootyshorts                      Elvaerwyn             CC BY
 panty_tanga       elvs_lace_panty                             Elvaerwyn             CC BY
+top_brassiere     nova_top_brassiere                          NOVA (pièce générée)  CC0
+top_crop          nova_top_crop                               NOVA (pièce générée)  CC0
+top_debardeur     nova_top_debardeur                          NOVA (pièce générée)  CC0
+top_tshirt        nova_top_tshirt                             NOVA (pièce générée)  CC0
+top_manches       nova_top_manches                            NOVA (pièce générée)  CC0
+top_brassiere_m   nova_top_brassiere_m                        NOVA (pièce générée)  CC0
+top_crop_m        nova_top_crop_m                             NOVA (pièce générée)  CC0
+top_debardeur_m   nova_top_debardeur_m                        NOVA (pièce générée)  CC0
+top_tshirt_m      nova_top_tshirt_m                           NOVA (pièce générée)  CC0
+top_manches_m     nova_top_manches_m                          NOVA (pièce générée)  CC0
 short_mini        nova_mini_short                             NOVA (pièce générée)  CC0
 short_haut        nova_short_haut                             NOVA (pièce générée)  CC0
 short_ample       nova_short_ample                            NOVA (pièce générée)  CC0

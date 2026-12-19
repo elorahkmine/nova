@@ -246,7 +246,7 @@ async function boot() {
     const text = String(Math.floor(clock / 60)).padStart(2, '0') + ':' + String(Math.floor(clock % 60)).padStart(2, '0');
     if (text !== lastClock) ui.clock(lastClock = text);
     gfx.night = sky.night;
-    if (studioHidden) gfx.scene.fog.density = 0;                      // studio : ni brume ni décor
+    if (studioHidden) { gfx.scene.fog.density = 0; for (const o of gfx.scene.children) if (o.visible && o !== studio && o !== character.root && o !== showLight) { o.visible = false; studioHidden.push(o); } }   /* rien ne revient devant le personnage tant que l'aperçu est ouvert (ciel, passants, pluie…) */                      // studio : ni brume ni décor
     gfx.render();
   });
 

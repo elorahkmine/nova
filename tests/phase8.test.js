@@ -67,11 +67,11 @@ const N0 = { cut: 'aucun', mat: 'coton', color: '#101014' }, P = (cut, mat, colo
       const d = await E(([base, N0]) => { const pcs = NOVA.player.character.constructor.assets?.pieces || null, L = (o) => W.normalizeLook({ ...JSON.parse(JSON.stringify(NOVA.look)), ...base, ...o });
         const all = new Proxy({}, { get: () => ({}), has: () => true }), D = (o) => W.dress(L(o), all).want, top = (cut, mat) => ({ ...base.parts, top: { cut, mat, color: '#101014' } });
         const ord = W.layers(L({ parts: { ...base.parts, legs: { cut: 'collants', mat: 'resille', color: '#101014' }, bottom: { cut: 'pantalon', mat: 'cuir', color: '#101014' }, top: { cut: 'tshirt', mat: 'coton', color: '#101014' }, gloves: { cut: 'courts', mat: 'cuir', color: '#101014' } } })).map((y) => y.slot || y.id || y.s);
-        return { opaque: D({ parts: top('tshirt', 'coton') }).bra, sheer: D({ parts: top('tshirt', 'dentelle') }).bra, none: D({}).bra, male: D({ sex: 'm' }).bra,
+        return { opaque: D({ parts: top('tshirt', 'coton') }).bra, topPiece: D({ parts: top('tshirt', 'coton') }).top, topSheer: D({ parts: top('tshirt', 'dentelle') }).top, sheer: D({ parts: top('tshirt', 'dentelle') }).bra, none: D({}).bra, male: D({ sex: 'm' }).bra,
           shortPanty: D({ parts: { ...base.parts, bottom: { cut: 'short', mat: 'jean', color: '#101014' } } }).panty, shorts: ['short', 'short_haut', 'short_ample', 'short_cyber'].map((c) => W.dress(L({ parts: { ...base.parts, bottom: { cut: c, mat: 'cuir', color: '#101014' } } }), all).short),
           hoseUnder: D({ hose: { id: 'hose_stockings', color: '#101014' }, parts: { ...base.parts, bottom: { cut: 'pantalon', mat: 'cuir', color: '#101014' } } }), hoseOpen: D({ hose: { id: 'hose_stockings', color: '#101014' } }),
           ord, shape: W.cutShape(W.SLOTS.find((s) => s.id === 'top').cuts.crop), sheerFn: [W.sheer('resille'), W.sheer('voile'), W.sheer('plumetis'), W.sheer('coton'), W.sheer('cuir')], mats: Object.keys(W.MATERIALS) }; }, [base, N0]);
-      T('couches : sous un haut opaque, le soutien-gorge devient un modèle lisse (aucun relief de dentelle sous le tissu)', d.opaque === 'bra_seamless', d.opaque);
+      T('couches : un haut opaque est une pièce modelée qui cache la lingerie (aucun relief de dentelle sous le tissu)', d.opaque === '' && d.topPiece === 'top_tshirt' && d.topSheer === '', JSON.stringify([d.opaque, d.topPiece, d.topSheer]));
       T('couches : sous un haut ajouré ou sans haut, le soutien-gorge choisi reste visible', d.sheer === 'bra_lace' && d.none === 'bra_lace', `${d.sheer}, ${d.none}`);
       T('couches : silhouette masculine sans soutien-gorge', d.male === '', d.male);
       T('couches : la culotte disparaît sous un short modélisé', d.shortPanty === '', d.shortPanty);

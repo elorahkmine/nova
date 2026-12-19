@@ -166,7 +166,8 @@ export function coverage(look, skip = []) {
   return ZONES.map((z) => map[z] || null);
 }
 /** Coupes confiées à une pièce modelée plutôt qu'à la peinture sur la peau : « emplacement:coupe » → pièce. */
-export const CUT_PIECES = { 'bottom:short': 'short_mini', 'bottom:short_haut': 'short_haut', 'bottom:short_ample': 'short_ample', 'bottom:short_cyber': 'short_cyber' };
+export const CUT_PIECES = { 'bottom:short': 'short_mini', 'bottom:short_haut': 'short_haut', 'bottom:short_ample': 'short_ample', 'bottom:short_cyber': 'short_cyber',
+  'top:brassiere': 'top_brassiere', 'top:crop': 'top_crop', 'top:debardeur': 'top_debardeur', 'top:tshirt': 'top_tshirt', 'top:manches': 'top_manches' };   // hauts modelés : volume posé sur la coupe peinte
 
 /** Tenue aléatoire mais cohérente pour un passant (tirage reproductible). */
 export function randomLook(r, sex) {
@@ -201,7 +202,8 @@ export function dress(look, pieces) {
   const shortId = CUT_PIECES['bottom:' + look.parts.bottom.cut], short = shortId && pieces[shortId] && !oc.pelvis ? shortId : '';
   const cov = coverage(look, short ? ['bottom'] : []);
   const hid = (z) => { const p = cov[zi(z)]; return !!p && !sheer(p.mat); };
-  const want = { short, bra: !f || oc.chest ? '' : hid('chest') && pieces.bra_seamless ? 'bra_seamless' : look.bra.id, panty: !oc.pelvis && !short ? look.panty.id : '',
+  const topBase = CUT_PIECES['top:' + look.parts.top.cut], topId = topBase && !f && pieces[topBase + '_m'] ? topBase + '_m' : topBase, top = topId && pieces[topId] && !oc.chest && !sheer(look.parts.top.mat) ? topId : '';   /* matière ajourée : la coupe reste peinte, la lingerie se voit au travers */
+  const want = { short, top, bra: !f || oc.chest || top ? '' : hid('chest') && pieces.bra_seamless ? 'bra_seamless' : look.bra.id, panty: !oc.pelvis && !short && !(hid('pelvis') && cov[zi('pelvis')] === look.parts.bottom) ? look.panty.id : '',   /* sous un pantalon ou un legging opaque, la culotte est entièrement cachée : elle n'est pas dessinée, elle ne marque donc pas le tissu (sous un collant, son relief reste) */
     hose: f && !oc.calf && !hid('calf') && !hid('thigh') ? look.hose.id : '' };
   want.belt = want.hose === 'hose_stockings' && !oc.pelvis && !hid('pelvis') ? 'hose_belt' : '';
   return { short, cov, want };

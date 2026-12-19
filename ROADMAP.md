@@ -7,7 +7,7 @@ Règles permanentes : personnages exclusivement adultes ; interactions intimes t
 activités criminelles entièrement fictives ; budget 0 € (aucun service ni contenu payant) ; les sauvegardes existantes
 restent lisibles d'une version à l'autre.
 
-## En jeu aujourd'hui (version 0.7.0-A)
+## En jeu aujourd'hui (version 0.7.1)
 
 - Quartier ouvert, cycle jour / nuit, météo, ambiance sonore.
 - Déplacement à pied (vue à la troisième et à la première personne), commandes tactiles et clavier.
@@ -15,6 +15,7 @@ restent lisibles d'une version à l'autre.
 - Passants qui marchent dans le quartier (sans dialogue ni mémoire).
 - Créateur de personnages : morphologie, visage, teint, coiffures, maquillage, tenues, chaussures, lingerie modelée.
 - Garde-robe 0.7.0-A : quatre coupes de mini-short modelées (jean, taille haute cuir, ample, cyber à liserés lumineux), lingerie seamless (trois soutiens-gorge, deux culottes),
+- Correctif vestimentaire 0.7.1 : aperçu de la garde-robe sur un studio neutre (plus de zone noire devant le personnage), résille à mailles de taille constante jusqu'au pied, escarpins remodelés (pointe, cambrure, talon, deux hauteurs), soutiens-gorge et culottes sans couture à bords nets, cinq coupes de hauts en pièces modelées avec épaisseur (femme et homme), haut qui tombe par-dessus la ceinture du short, culotte non dessinée sous un pantalon opaque, jupe crayon d'un seul tenant assise et en course. Reste à faire : pantalons et leggings encore peints sur la peau (sans volume), léger relief de poitrine sous les hauts ajustés, cuisse qui touche encore l'ourlet de la jupe quand la jambe se lève.
   collants résille à mailles régulières, voile et plumetis, escarpins à talons hauts et petits talons (pied sur la pointe, appui au sol conservé).
 - Plusieurs personnages, tenues enregistrées, sauvegarde locale, code de transfert, fonctionnement hors ligne.
 - Logement du joueur (appartement voisin du bar) : dressing, armoires, grand miroir, lit, salon, baie vitrée, ambiance lumineuse au choix.

@@ -2,7 +2,7 @@
 
 RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Projet indépendant.
 
-- Version : 0.7.0-A (phase A du cycle 0.7 — stabilisation du personnage et de la garde-robe : moteur de couches central, quatre coupes de mini-short, lingerie seamless, résille régulière, escarpins à talons). Les phases B à E (vie quotidienne, combat PvE, progression, monde vivant) ne sont pas commencées.
+- Version : 0.7.1 (correctif du moteur vestimentaire après 0.7.0-A : aperçu de la garde-robe sur un studio neutre, résille à mailles constantes, escarpins remodelés, lingerie sans couture à bonnets lisses et bords nets, hauts en vraies pièces modelées, haut par-dessus le short, pantalon sans marque de culotte, jupe d'un seul tenant). Version précédente : 0.7.0-A, conservée comme point de retour (commit `c182fe5`).
 - Ce qui existe et ce qui reste à faire : [ROADMAP.md](ROADMAP.md)
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)

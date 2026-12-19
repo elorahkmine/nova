@@ -22,7 +22,7 @@ const GAITS = [['Walk_Loop', 1.45], ['Jog_Fwd_Loop', 3.3], ['Sprint_Loop', 6.4]]
 const ZONE_OF = (bone) => /^(head|neck)/.test(bone) ? 9 : /^(hand|index|middle|ring|pinky|thumb)/.test(bone) ? 4 : /^(spine_02|spine_03|clavicle)/.test(bone) ? 0
   : /^spine_01/.test(bone) ? 1 : /^upperarm/.test(bone) ? 2 : /^lowerarm/.test(bone) ? 3 : /^(pelvis|Root)/.test(bone) ? 5 : /^thigh/.test(bone) ? 6 : /^calf/.test(bone) ? 7 : 8;
 const BODY_VERTS = 13380;                                            // au-delà : géométrie d'aide (yeux, repères d'articulation)
-const SLOTS = ['hair', 'brow', 'lash', 'bra', 'panty', 'hose', 'belt', 'short', 'outfit', 'shoes'];
+const SLOTS = ['hair', 'brow', 'lash', 'bra', 'panty', 'hose', 'belt', 'short', 'top', 'outfit', 'shoes'];
 const Z = Object.fromEntries(ZONES.map((z, i) => [z, i]));
 const LEG_KINDS = new Set(['panty', 'belt', 'short']);
 const QA = new THREE.Quaternion(), AXZ = new THREE.Vector3(0, 0, 1), AXX = new THREE.Vector3(1, 0, 0);
@@ -360,7 +360,7 @@ function pieceMaterial(pc) {
   const sheer = k === 'hose';                                       // bas : voile translucide posé sur la jambe
   const m = new THREE.MeshStandardMaterial({ map, side: sheer ? THREE.FrontSide : THREE.DoubleSide, roughness: k === 'shoes' ? 0.6 : 0.85, metalness: 0, alphaTest: pc.alpha && !sheer ? 0.45 : 0,
     transparent: sheer, depthWrite: !sheer, polygonOffset: sheer, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  if (k === 'bra' || k === 'panty' || k === 'hose' || k === 'belt' || k === 'short') {      // lingerie et short : motif de tissu (résille, dentelle) dessiné dans la couleur, sans ajourer
+  if (k === 'bra' || k === 'panty' || k === 'hose' || k === 'belt' || k === 'short' || k === 'top') {      // lingerie et short : motif de tissu (résille, dentelle) dessiné dans la couleur, sans ajourer
     m.userData.pat = { value: 0 }; m.userData.over = { value: new THREE.Vector4(0, 0, 0, 0) }; m.userData.overPat = { value: 0 }; m.userData.flat = { value: 0 }; m.userData.accent = { value: new THREE.Vector4(0, 0, 0, 0) };
     m.onBeforeCompile = (s) => {
       s.uniforms.uAccent = m.userData.accent; s.uniforms.uPat = m.userData.pat; s.uniforms.uOver = m.userData.over; s.uniforms.uOverPat = m.userData.overPat; s.uniforms.uFlat = m.userData.flat;
@@ -446,7 +446,7 @@ export class Human {
       this.skinMat.userData.cloth.uUnder.value.w = wait ? 1 : 0;
     };
     // corps : les triangles recouverts par la tenue et les chaussures sont retirés
-    const topo = topology(D, this.detail, ['outfit', 'shoes', 'bra', 'panty', 'belt', 'short'].map((sl) => this.parts[sl]?.id).filter(Boolean)), g = this.mesh.geometry;
+    const topo = topology(D, this.detail, ['outfit', 'shoes', 'bra', 'panty', 'belt', 'short', 'top'].map((sl) => this.parts[sl]?.id).filter(Boolean)), g = this.mesh.geometry;
     if (g.index !== topo.attr) { g.setIndex(topo.attr); g.clearGroups(); g.addGroup(0, topo.body, 0); g.addGroup(topo.body, topo.eyes, 1); }
     const key = look.sex + JSON.stringify(look.morphs) + SLOTS.map((sl) => this.parts[sl]?.id || '').join('|');
     if (key !== this.shapeKey) { this.shapeKey = key; this.reshape(); }
@@ -462,7 +462,7 @@ export class Human {
       if (!p) { u.uGarb.value[i].set(0, 0, 0, 0); return; }
       C.set(p.color); u.uGarb.value[i].set(C.r, C.g, C.b, 1); u.uGarbMat.value[i].fromArray(MATERIALS[p.mat].v);
     });
-    const lay = layers(look, short ? ['bottom'] : []);
+    const lay = layers(look, [short && 'bottom', this.parts.top && 'top'].filter(Boolean));   /* une pièce modelée remplace la coupe peinte : rien ne dépasse de ses bords */
     for (let i = 0; i < 6; i++) {
       const y = lay[i]; if (!y) { u.uLay.value[i].set(0, 0, 0, 0); continue; }
       const sh = cutShape(y.cut); C.set(y.p.color); u.uLay.value[i].set(C.r, C.g, C.b, 1); u.uLayM.value[i].fromArray(MATERIALS[y.p.mat].v); u.uLayR.value[i].set(sh[0], sh[1], sh[2], sh[3]); u.uLayN.value[i] = sh[4];
@@ -481,6 +481,7 @@ export class Human {
       if (g && thin) { C.set(g.color); ud.over.value.set(C.r, C.g, C.b, 1); ud.overPat.value = gv[2]; }
       else if (g) { pm.color.set(g.color); pm.roughness = gv[0]; pm.metalness = gv[1]; ud.pat.value = 0; ud.flat.value = 1; }
     }
+    if (P_.top) { const pm = P_.top.mesh.material, b = look.parts.top, v = MATERIALS[b.mat].v; pm.color.set(b.color); pm.roughness = v[0]; pm.metalness = v[1]; pm.userData.pat.value = v[2] === 1 || v[2] === 2 ? v[2] : b.mat === 'jean' ? 3 : 0; pm.userData.accent.value.set(0, 0, 0, 0); }
     if (P_.short) { const pm = P_.short.mesh.material, b = look.parts.bottom, v = MATERIALS[b.mat].v; pm.color.set(b.color); pm.roughness = v[0]; pm.metalness = v[1]; pm.userData.pat.value = v[2] === 1 || v[2] === 2 ? v[2] : b.mat === 'jean' ? 3 : 0;
       // liserés des coupes techniques : rouge néon, ou cyan si le short est déjà rouge
       if (P_.short.pc.accent) { C.set(b.color); const red = C.r > 0.5 && C.g < 0.35; C.set(red ? '#3af0ff' : '#ff2d4a'); pm.userData.accent.value.set(C.r, C.g, C.b, 1); } else pm.userData.accent.value.set(0, 0, 0, 0); }
@@ -529,7 +530,7 @@ export class Human {
     for (const slot of SLOTS) if (this.parts[slot]) this.fit(this.parts[slot]);
     // sous la lingerie, la peau est rentrée de quelques millimètres : elle ne traverse pas le tissu, même sur une morphologie marquée
     if (!TK) TK = new Uint8Array(N); let tucked = false;
-    for (const slot of ['bra', 'panty', 'belt', 'short', 'shoes']) { const tk = this.parts[slot]?.pc.tuck; if (tk) { if (!tucked) { TK.fill(0); tucked = true; } for (const i of tk) TK[i] = 1; } }
+    for (const slot of ['bra', 'panty', 'belt', 'short', 'top', 'shoes']) { const tk = this.parts[slot]?.pc.tuck; if (tk) { if (!tucked) { TK.fill(0); tucked = true; } for (const i of tk) TK[i] = 1; } }
     if (tucked) for (let r = 0, n = D.R; r < n; r++) if (TK[weld[r]]) { const o = r * 3; pa[o] -= na[o] * TUCK; pa[o + 1] -= na[o + 1] * TUCK; pa[o + 2] -= na[o + 2] * TUCK; }
     // semelles : le point le plus bas (pied nu ou chaussure) repose sur le sol
     let low = Infinity;
@@ -576,6 +577,10 @@ export class Human {
       PP[o + 1] = P[a + 1] * wa + P[b + 1] * wb + P[c + 1] * wc + po[o + 1] * sc[1];
       PP[o + 2] = P[a + 2] * wa + P[b + 2] * wb + P[c + 2] * wc + po[o + 2] * sc[2];
     }
+    // un haut porté par-dessus un short tombe devant sa ceinture : son bas s'écarte du corps de l'épaisseur du short (sinon la ceinture le traverse)
+    if (pc.kind === 'short') { let y = -1e9; for (let i = 0; i < n; i++) if (PP[i * 3 + 1] > y) y = PP[i * 3 + 1]; this.shortTop = y; }
+    else if (pc.kind === 'top' && this.parts.short) { const yS = this.shortTop + 0.05;
+      for (let i = 0; i < n; i++) { const o = i * 3, t = (yS - PP[o + 1]) / 0.03; if (t <= 0) continue; const l = Math.hypot(po[o], po[o + 1], po[o + 2]) || 1, e = 0.014 * (t >= 1 ? 1 : t * t * (3 - 2 * t)) / l; PP[o] += po[o] * e; PP[o + 1] += po[o + 1] * e; PP[o + 2] += po[o + 2] * e; } }
     PN.fill(0, 0, n * 3); const ix = pc.index.array;
     for (let t = 0, m = ix.length; t < m; t += 3) {
       const a = pv[ix[t]] * 3, b = pv[ix[t + 1]] * 3, c = pv[ix[t + 2]] * 3;
