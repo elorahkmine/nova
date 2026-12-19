@@ -44,7 +44,8 @@ export class CameraRig {
     head.set(player.pos.x, player.pos.y + this.eye, player.pos.z);
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
 
-    if (this.firstPerson) {
+    if (this.firstPerson && player.eyePos) desired.copy(player.eyePos);          /* occupant d'un véhicule : la caméra est à la place de ses yeux */
+    else if (this.firstPerson) {
       desired.set(head.x - sy * 0.1, head.y, head.z - cy * 0.1);
     } else {
       // direction tête -> caméra ; on raccourcit la distance si un obstacle s'interpose

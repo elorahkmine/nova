@@ -1,6 +1,6 @@
 // Service worker de NOVA (portée : ce dossier uniquement).
 // Réseau d'abord pour toujours servir la dernière version ; copie locale si hors ligne.
-const CACHE = 'nova-v0.7.1';
+const CACHE = 'nova-v0.8.0';
 const CORE = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'vendor/three.module.min.js', 'vendor/addons/postprocessing/EffectComposer.js', 'vendor/addons/postprocessing/RenderPass.js',
   'vendor/addons/postprocessing/ShaderPass.js', 'vendor/addons/postprocessing/UnrealBloomPass.js', 'vendor/addons/postprocessing/OutputPass.js',
@@ -12,7 +12,7 @@ const CORE = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.p
   'src/core/Settings.js', 'src/core/EventBus.js', 'src/core/Loop.js', 'src/save/SaveManager.js',
   'src/render/Renderer.js', 'src/world/World.js', 'src/world/Weather.js', 'src/world/Batch.js', 'src/world/Textures.js',
   'src/world/Interior.js', 'src/world/Home.js', 'src/world/Venues.js', 'vendor/addons/objects/Reflector.js', 'src/world/Sky.js', 'src/interaction/InteractionManager.js', 'src/npc/NpcManager.js',
-  'src/vehicle/Vehicle.js', 'src/audio/AudioManager.js', 'src/character/Character.js',
+  'src/vehicle/Vehicle.js', 'src/social/Social.js', 'src/combat/Combat.js', 'src/audio/AudioManager.js', 'src/character/Character.js',
   'src/player/PlayerController.js', 'src/camera/CameraRig.js', 'src/input/InputManager.js', 'src/ui/UIManager.js'];
 
 // coiffures, sourcils, cils, tenues, lingerie, chaussures : mis en copie locale en second, sans bloquer l'installation

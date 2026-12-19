@@ -7,12 +7,19 @@ Règles permanentes : personnages exclusivement adultes ; interactions intimes t
 activités criminelles entièrement fictives ; budget 0 € (aucun service ni contenu payant) ; les sauvegardes existantes
 restent lisibles d'une version à l'autre.
 
-## En jeu aujourd'hui (version 0.7.1)
+## En jeu aujourd'hui (version 0.8.0)
+
+- Nouveau en 0.8.0 — véhicule : habitacle creux (sièges, tableau de bord, volant qui tourne), caméra intérieure placée aux yeux du conducteur, passager.
+- Nouveau en 0.8.0 — posture : au repos les mains reposent le long des cuisses (résolution du bras, valable pour toutes les morphologies) ; en marche l'épaule est ramenée vers l'avant.
+- Nouveau en 0.8.0 — relations entre adultes : aborder un passant, se présenter, discuter, flirter, câlin, baiser, sortir ensemble, baiser romantique, câlin par derrière,
+  « viens avec moi ». Chaque geste peut être refusé par l'autre personnage ; rien n'est explicite. Dans une voiture à l'arrêt : discuter, s'embrasser, se serrer (jamais en roulant).
+- Nouveau en 0.8.0 — combat PvE : arène d'entraînement (borne sur la place), attaques légères et lourdes, enchaînement de trois coups, esquive, parade, deux compétences,
+  mode automatique (grade plafonné à Épique), vitesse x1/x2/x4, grades, expérience, crédits, premier équipement, progression enregistrée.
 
 - Quartier ouvert, cycle jour / nuit, météo, ambiance sonore.
 - Déplacement à pied (vue à la troisième et à la première personne), commandes tactiles et clavier.
 - Un bar, un commerce, une boutique de vêtements (cabine d'essayage) et un restaurant dans lesquels on entre ; des sièges, une voiture que l'on conduit.
-- Passants qui marchent dans le quartier (sans dialogue ni mémoire).
+- Passants qui marchent dans le quartier ; on peut les aborder et la relation avec chacun est mémorisée.
 - Créateur de personnages : morphologie, visage, teint, coiffures, maquillage, tenues, chaussures, lingerie modelée.
 - Garde-robe 0.7.0-A : quatre coupes de mini-short modelées (jean, taille haute cuir, ample, cyber à liserés lumineux), lingerie seamless (trois soutiens-gorge, deux culottes),
 - Correctif vestimentaire 0.7.1 : aperçu de la garde-robe sur un studio neutre (plus de zone noire devant le personnage), résille à mailles de taille constante jusqu'au pied, escarpins remodelés (pointe, cambrure, talon, deux hauteurs), soutiens-gorge et culottes sans couture à bords nets, cinq coupes de hauts en pièces modelées avec épaisseur (femme et homme), haut qui tombe par-dessus la ceinture du short, culotte non dessinée sous un pantalon opaque, jupe crayon d'un seul tenant assise et en course. Reste à faire : pantalons et leggings encore peints sur la peau (sans volume), léger relief de poitrine sous les hauts ajustés, cuisse qui touche encore l'ourlet de la jupe quand la jambe se lève.
@@ -64,7 +71,9 @@ Les étapes sont traitées une par une, dans cet ordre. Une étape n'est commenc
 - Talons hauts : aucune chaussure à talon n'est disponible pour l'instant (pose du pied à créer).
 - Animations propres aux silhouettes (démarche féminine / masculine).
 
-### 4. Interactions avec les passants — non développé
+### 4. Interactions avec les passants — première version en jeu (0.8.0)
+- Fait : aborder, se présenter, discuter, flirter, accompagner, relation mémorisée par personnage (quatre stades).
+- Reste à faire :
 - S'approcher d'un passant et engager la conversation.
 - Dialogue à choix, selon la personnalité du passant.
 - Faire connaissance, proposer une activité, créer une relation.
@@ -83,9 +92,11 @@ Les étapes sont traitées une par une, dans cet ordre. Une étape n'est commenc
 - Véhicules autonomes qui circulent dans les rues.
 - Interagir avec les véhicules (monter comme passager, taxi).
 - Achat et personnalisation de véhicules.
-- Aujourd'hui : une seule voiture, conduite par le joueur, aucune circulation.
+- Aujourd'hui : une seule voiture conduite par le joueur (habitacle et caméra refaits en 0.8.0, un passager possible), aucune circulation, pas de moto.
 
-### 8. Relations, clubs, organisations — non développé
+### 8. Relations, clubs, organisations — relations : première version (0.8.0) ; le reste non développé
+- Fait : câlin, baiser, baiser romantique, câlin par derrière, couple, gestes à deux dans une voiture arrêtée.
+- Reste : se tenir la main, s'asseoir ensemble, câlin assis, interactions propres aux lieux (logement, balcon, clubs, hôtels), moto, activité solitaire pudique au logement, emplois du temps des habitants.
 - Système relationnel complet (amitié, romance, rivalité), évolution dans le temps.
 - Interactions adultes consenties, suggérées et jamais montrées explicitement.
 - Boîtes de nuit et clubs VIP.
@@ -94,8 +105,9 @@ Les étapes sont traitées une par une, dans cet ordre. Une étape n'est commenc
 - Collection de personnages rencontrés.
 - Économie (argent, métiers, achats).
 
-### Combat — non développé
-- Spécification écrite (`docs/COMBAT-SPEC.md`), aucun code de combat en jeu.
+### Combat — première version en jeu (0.8.0)
+- Fait : un type d'ennemi au corps à corps (deux à partir de la troisième victoire, une fois sur trois), arène de test, dégâts, victoire, défaite, récompense, compétences, automatique, vitesse, sauvegarde.
+- Reste : classes, armes, ennemis variés et boss, équipement visible, combats dans la ville, animations dédiées (les gestes actuels sont provisoires). Spécification : `docs/COMBAT-SPEC.md`.
 
 ## Limites connues du créateur de personnages
 - Le maillage de corps est celui de MakeHuman : les visages restent moins détaillés qu'un jeu à gros budget.

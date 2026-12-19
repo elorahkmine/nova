@@ -111,3 +111,41 @@ button.small { width: 34px; height: 34px; font-size: 17px; }
 #wardrobe .wd-slide { flex-wrap: nowrap; }
 #wardrobe .wd-slide input[type=range] { min-width: 56px; }
 @media (max-width: 720px) { .wd-tabs { flex-wrap: nowrap; overflow-x: auto; } .wd-label { flex-basis: 66px; } }
+
+/* --- relations : quelques gestes proposés, jamais de long menu --- */
+#social { position: absolute; left: 50%; top: max(50px, calc(env(safe-area-inset-top) + 44px)); transform: translateX(-50%); max-width: min(94vw, 640px);
+  padding: 8px 10px; border-radius: 14px; background: rgba(10,8,25,.72); border: 1px solid rgba(255,43,214,.45); pointer-events: auto; z-index: 4; }
+#social .so-head { display: flex; align-items: center; gap: 10px; font-size: 14px; margin-bottom: 6px; }
+#social .so-head span { opacity: .75; font-size: 12px; }
+#social .so-head i { flex: 1; min-width: 60px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden; }
+#social .so-head em { display: block; height: 100%; background: linear-gradient(90deg, #3af0ff, #ff2bd6); }
+#social .so-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+#social button { min-height: 40px; padding: 8px 14px; border-radius: 20px; font-size: 14px; font-weight: 600; }
+#social .so-x { opacity: .7; }
+#hud.showcase #social, #hud.fighting #social, #hud.fighting .ctx, #hud.fighting #btn-crouch, #hud.fighting #btn-cam { display: none !important; }
+
+/* --- combat --- */
+#combat { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+#combat button { pointer-events: auto; }
+#combat i { display: block; height: 10px; border-radius: 5px; background: rgba(255,255,255,.14); overflow: hidden; }
+#combat em { display: block; height: 100%; transition: width .12s linear; }
+.cb-foe { position: absolute; left: 50%; top: max(46px, calc(env(safe-area-inset-top) + 40px)); transform: translateX(-50%); width: min(46vw, 360px); text-align: center; font-size: 13px; text-shadow: 0 1px 3px #000; }
+.cb-foe em { background: linear-gradient(90deg, #ff3a5a, #ff8a3a); }
+.cb-me { position: absolute; left: max(14px, env(safe-area-inset-left)); top: max(46px, calc(env(safe-area-inset-top) + 40px)); width: min(30vw, 230px); font-size: 12px; text-shadow: 0 1px 3px #000; }
+.cb-me i { margin-bottom: 4px; } .cb-me .hp em { background: linear-gradient(90deg, #3aff8a, #b8ff4f); } .cb-me .en { height: 6px; } .cb-me .en em { background: #3af0ff; }
+#cb-combo { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); font-size: 22px; font-weight: 800; color: #ffd040; text-shadow: 0 0 10px #ff8a00; }
+#cb-float span { position: absolute; transform: translate(-50%, -50%); font-weight: 800; font-size: 18px; text-shadow: 0 1px 4px #000; animation: cbup .8s ease-out forwards; }
+#cb-float .crit { color: #ffd040; font-size: 24px; } #cb-float .pain { color: #ff5a6a; } #cb-float .heal { color: #5aff9a; } #cb-float .info { color: #3af0ff; }
+@keyframes cbup { to { transform: translate(-50%, -190%); opacity: 0; } }
+.cb-top { position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(46px, calc(env(safe-area-inset-top) + 40px)); display: flex; gap: 6px; }
+.cb-top button { min-height: 36px; padding: 6px 12px; border-radius: 18px; font-size: 13px; font-weight: 700; }
+.cb-top .on { background: rgba(58,240,255,.4); box-shadow: 0 0 12px #3af0ff; }
+.cb-bar { position: absolute; right: max(170px, calc(env(safe-area-inset-right) + 164px)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+@media (pointer: fine) { .cb-bar { right: auto; left: 50%; transform: translateX(-50%); } }
+.cb-bar button { position: relative; width: 58px; height: 58px; border-radius: 14px; padding: 0; overflow: hidden; font-size: 12px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.cb-bar small { opacity: .6; font-size: 10px; } .cb-bar .off { opacity: .45; }
+.cb-bar u { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(0,0,0,.6); pointer-events: none; }
+#cb-end { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 280px; max-width: 86vw; padding: 16px 20px; border-radius: 16px; text-align: center;
+  background: rgba(10,8,25,.88); border: 1px solid #ff2bd6; box-shadow: 0 0 24px rgba(255,43,214,.4); pointer-events: auto; }
+#cb-end h3 { margin: 0 0 6px; font-size: 24px; } #cb-end p { margin: 4px 0; font-size: 14px; }
+#cb-end div { display: flex; gap: 10px; justify-content: center; margin-top: 12px; } #cb-end button { min-height: 44px; padding: 8px 16px; border-radius: 22px; font-weight: 700; }

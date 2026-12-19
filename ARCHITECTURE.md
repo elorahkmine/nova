@@ -247,3 +247,14 @@ Tests : `node tests/phase8.test.js`.
 - **Résille** : mailles de taille constante (coordonnées `nvL` à quatre composantes), y compris sur le pied.
 - **Tests** : `tests/phase9.test.js` (aperçu, résille, escarpins, hauts, bonnets, couches et jonctions, changements rapides, marche, portrait) sur les trois profils graphiques.
 
+
+## Ajouts de la version 0.8.0 — premières fonctionnalités jouables
+
+- **Pose après animation** (`Human`) : `turn(os, axe, angle)` (axe dans le repère du personnage), `turnWorld`, `bonePos`, `reach(côté, cible, dosage)` (bras à deux os : coude par la loi des cosinus, puis épaule).
+  Toutes les retouches passent par `keep()`, qui rend à l'os sa valeur animée à l'image suivante. Le repos des bras, les câlins, les baisers et les gestes en voiture utilisent ces mêmes outils.
+- **Véhicule** (`Vehicle`) : `seat(out, place)`, `eye(out, place)`, `local()`, `setCabinView()` ; la caméra lit `player.eyePos` quand il existe (`CameraRig`).
+- **Relations** (`src/social/Social.js`) : une relation par habitant `{ a: 0..100, s: 0..3, met }`, enregistrée sous `social` dans la sauvegarde (avec `partner` et `follow`). Une interaction est une « scène » courte
+  qui place les deux personnages et pose leurs bras. `NpcManager` connaît trois états pilotés de l'extérieur : `engaged` (s'arrête et regarde le joueur), `follow`, `ride` (passager), `scripted` (scène en cours).
+- **Combat** (`src/combat/Combat.js`) : arène à l'écart (x = 600, z = 600), `combat.input(input)` filtre les entrées (saut = esquive, déplacement automatique), `combat.update(dt × vitesse)`.
+  Progression enregistrée sous `combat` : `{ xp, level, credits, wins, losses, gear[], best }`. Les anciennes sauvegardes, sans ces champs, se chargent avec les valeurs de départ.
+- **Tests** : `tests/phase10.test.js` (36 contrôles en jeu).

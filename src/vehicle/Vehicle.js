@@ -13,6 +13,8 @@ const NEON = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false
 let GLOW = null;
 const MATS = { paint: PAINT, dark: DARK, glass: GLASS, neon: NEON };
 /** Réglage « Intensité lumineuse » appliqué aux bandeaux et à la lueur sous caisse. */
+/** Vue intérieure : les vitres s'éclaircissent pour que le conducteur voie la route. */
+export function setCabinView(on) { GLASS.opacity = on ? 0.14 : 0.62; }
 export function setVehicleGlow(g) { NEON.color.setScalar(g); if (GLOW) GLOW.color.setScalar(g); }
 const R = 0.95, OFFSETS = [-1.35, 0, 1.35];
 export const MAX_SPEED = 21, MAX_REVERSE = 6;
@@ -35,9 +37,12 @@ export class Vehicle {
     if (!GLOW) GLOW = new THREE.MeshBasicMaterial({ map: glow(), vertexColors: true, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     const b = new Batch(), I = new THREE.Matrix4();
     // carrosserie, pavillon vitré, toit
-    b.add('paint', profile([[-2.2, 0.3], [-2.25, 0.74], [-1.35, 0.82], [1.05, 0.8], [2.15, 0.56], [2.28, 0.3]], 1.62), I, color);
-    b.add('glass', profile([[-1.3, 0.8], [-0.85, 1.16], [0.2, 1.18], [1.05, 0.8]], 1.5, 0.03), I);
-    b.add('paint', new THREE.BoxGeometry(1.36, 0.04, 1.05), M(0, 1.2, 0.33), color);
+    // carrosserie en trois volumes (capot, coffre, flancs) : l'habitacle est creux, on s'y assoit vraiment et la caméra intérieure n'est plus dans la tôle
+    b.add('paint', profile([[0.95, 0.3], [0.95, 0.82], [1.05, 0.82], [2.15, 0.56], [2.28, 0.3]], 1.62), I, color);          // capot
+    b.add('paint', profile([[-2.2, 0.3], [-2.25, 0.74], [-1.35, 0.82], [-1.25, 0.82], [-1.25, 0.3]], 1.62), I, color);      // coffre
+    for (const sd of [-1, 1]) b.add('paint', new THREE.BoxGeometry(0.1, 0.52, 2.24), M(sd * 0.82, 0.57, 0.15), color);      // portières
+    b.add('glass', profile([[-1.3, 0.82], [-0.8, 1.31], [0.25, 1.33], [1.05, 0.82]], 1.5, 0.03), I);
+    b.add('paint', new THREE.BoxGeometry(1.36, 0.04, 1.1), M(0, 1.35, 0.28), color);
     b.add('dark', new THREE.BoxGeometry(1.74, 0.12, 4.3), M(0, 0.26, 0), 0x16161c);                // bas de caisse
     b.add('paint', new THREE.BoxGeometry(1.5, 0.05, 0.34), M(0, 0.93, 2.12), color);              // aileron
     for (const s of [-1, 1]) b.add('dark', new THREE.BoxGeometry(0.05, 0.14, 0.05), M(s * 0.6, 0.85, 2.1), 0x16161c);
@@ -46,13 +51,16 @@ export class Vehicle {
     for (const s of [-1, 1]) { b.add('neon', new THREE.BoxGeometry(0.3, 0.06, 0.05), M(s * 0.6, 0.5, -2.26), 0xd8f6ff);
       b.add('neon', new THREE.BoxGeometry(0.03, 0.03, 2.9), M(s * 0.885, 0.42, 0), glowColor); }
     b.add('neon', new THREE.BoxGeometry(1.56, 0.05, 0.05), M(0, 0.68, 2.28), 0xff2030);
-    // habitacle : sièges, tableau de bord, volant
-    for (const s of [-1, 1]) { b.add('dark', new THREE.BoxGeometry(0.5, 0.14, 0.5), M(s * 0.4, 0.44, 0.2), 0x7a1420);
-      b.add('dark', new THREE.BoxGeometry(0.5, 0.62, 0.12), M(s * 0.4, 0.72, 0.5, -0.2), 0x7a1420); }
-    b.add('dark', new THREE.BoxGeometry(1.5, 0.22, 0.3), M(0, 0.74, -0.62), 0x1a1a22);
-    b.add('neon', new THREE.BoxGeometry(0.42, 0.1, 0.02), M(-0.4, 0.83, -0.47, 0.5), 0x3af0ff);
-    b.add('neon', new THREE.BoxGeometry(0.3, 0.14, 0.02), M(0.05, 0.8, -0.47, 0.5), glowColor);
-    b.add('dark', new THREE.TorusGeometry(0.15, 0.02, 6, 16), M(-0.4, 0.84, -0.36, -0.35), 0x30303a);
+    // habitacle : plancher, sièges, tableau de bord, volant (mobile sur la voiture conduite)
+    b.add('dark', new THREE.BoxGeometry(1.56, 0.04, 2.2), M(0, 0.33, 0.15), 0x1a1a22);
+    for (const sd of [-1, 1]) { b.add('dark', new THREE.BoxGeometry(0.5, 0.1, 0.5), M(sd * 0.4, 0.4, 0.2), 0x7a1420);
+      b.add('dark', new THREE.BoxGeometry(0.5, 0.66, 0.1), M(sd * 0.4, 0.74, 0.52, -0.2), 0x7a1420); }
+    b.add('dark', new THREE.BoxGeometry(1.5, 0.3, 0.3), M(0, 0.68, -0.72), 0x1a1a22);
+    b.add('neon', new THREE.BoxGeometry(0.42, 0.1, 0.02), M(-0.4, 0.8, -0.565, 0.5), 0x3af0ff);
+    b.add('neon', new THREE.BoxGeometry(0.3, 0.14, 0.02), M(0.05, 0.77, -0.565, 0.5), glowColor);
+    { const wb = new Batch(); wb.add('dark', new THREE.TorusGeometry(0.16, 0.02, 6, 18), I, 0x30303a); wb.add('dark', new THREE.BoxGeometry(0.3, 0.03, 0.02), I, 0x30303a);
+      this.wheel = new THREE.Group(); this.wheel.position.set(-0.4, 0.8, -0.44); this.wheel.rotation.x = -0.4; const spin = new THREE.Group(); this.wheel.add(spin); this.wheelSpin = spin;
+      wb.build(spin, (key) => ({ material: MATS[key], cast: false, receive: false })); this.group.add(this.wheel); }
     // roues (statiques dans le lot pour les voitures garées)
     const wheel = (target, m) => {
       target.add('dark', new THREE.CylinderGeometry(0.36, 0.36, 0.27, 18), m.clone().multiply(M(0, 0, 0, 0, 0, Math.PI / 2)), 0x101014);
@@ -104,11 +112,12 @@ export class Vehicle {
   }
   /** Fait descendre le conducteur : renvoie l'endroit où il pose le pied. */
   exit() { this.driver = false; this.speed = 0; this.beam.visible = false; this.park(); return this.exitSpot(); }
-  /** Position monde de l'assise conducteur. */
-  seat(out) {
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lx = -0.4, lz = 0.22;
-    return out.set(this.pos.x + lx * c + lz * s, 0.51, this.pos.z - lx * s + lz * c);
-  }
+  /** Point du véhicule (repère local : x vers la droite, z vers l'arrière) → monde. */
+  local(out, lx, ly, lz) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return out.set(this.pos.x + lx * c + lz * s, ly, this.pos.z - lx * s + lz * c); }
+  /** Position monde d'une assise : 0 = conducteur (à gauche), 1 = passager. */
+  seat(out, place = 0) { return this.local(out, place ? 0.4 : -0.4, 0.45, 0.2); }
+  /** Position monde des yeux d'un occupant (caméra intérieure). */
+  eye(out, place = 0) { return this.local(out, place ? 0.4 : -0.4, 1.13, 0.1); }
 
   /** input : { move:{x,y} } ou null (personne au volant). Renvoie la variation de cap. */
   update(dt, input) {
@@ -131,6 +140,7 @@ export class Vehicle {
     if (hit > 0.001) this.speed *= hit > 0.08 ? -0.15 : Math.max(0, 1 - dt * 6);
     this.impact = hit > 0.08;
     for (const w of this.wheels) w.rotation.x -= step / 0.36;
+    if (this.wheelSpin) this.wheelSpin.rotation.z = -this.steer * 1.6;
     this.group.rotation.z = THREE.MathUtils.lerp(this.group.rotation.z, this.steer * grip * 0.035, Math.min(1, dt * 6));
     this.group.position.copy(this.pos); this.group.rotation.y = this.yaw;
     return dyaw;

@@ -39,11 +39,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     env: g.scene.environmentIntensity, lamp: NOVA.world.lampLights[0]?.intensity ?? 0, neon: NOVA.world.mats.neon.material.color.r }; });
   const set = (id, v) => E(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input')); }, [id, v]);
   await page.goto(url); await ready(page);
-  ok('démarrage sans erreur, version 0.6.x', errors.length === 0 && /^0\.[67]\./.test(await E(() => NOVA.version)), errors.join(' | '));
+  ok('démarrage sans erreur, version 0.6.x', errors.length === 0 && /^0\.[6-9]\./.test(await E(() => NOVA.version)), errors.join(' | '));
   // empreinte de tous les volumes du quartier hors lot du logement. Relevée sur la 0.5.1 (188 volumes, 3003513102), puis de nouveau sur la 0.6.1,
   // qui creuse trois rez-de-chaussée (commerce, boutique, restaurant) et écarte deux jardinières de leurs entrées : le reste du tirage n'a pas été décalé
   const fp = await E(() => { const out = []; for (const c of NOVA.world.colliders) { const b = c.box, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
-    if (cx > 47.4 && cx < 62.6 && cz > -14.6 && cz < 14.6) continue;
+    if (c.extra || (cx > 47.4 && cx < 62.6 && cz > -14.6 && cz < 14.6)) continue;      // c.extra : mobilier posé par un système de jeu (borne d'arène), hors tirage du quartier
     out.push([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map((v) => Math.round(v * 20)).join(',')); }
     out.sort(); let h = 2166136261; for (const ch of out.join(';')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return { n: out.length, h }; });
   ok('le quartier n\'a pas bougé : volumes attendus hors logement', fp.n === 234 && fp.h === 1319574607 && await E(() => !NOVA.world.blocked(NOVA.world.spawn) && !!NOVA.world.bar), `${fp.n} volumes, empreinte ${fp.h}`);

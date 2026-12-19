@@ -15,7 +15,8 @@ const DIR = new URL('../../assets/mh/', import.meta.url).href;
 // corrections de posture (radians) : resserrement des jambes et des bras au repos et à la marche, supplément pour la silhouette féminine
 export const TRUNK = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'thigh_l', 'thigh_r'], GIRTH_N = 16, HAND_GAP = 0.05;   // la main (demi-épaisseur comprise) reste à 5 cm du gabarit
 const SOLE_BONES = ['foot_l', 'ball_l', 'foot_r', 'ball_r'], SOLE_TIPS = ['ball_l', 'ball_r'];
-const POSE = { leg: 0.09, legF: 0.03, arm: 0.16, armF: 0.04, walkLeg: 0.03, walkLegF: 0.02, walkArm: 0.08 };
+const POSE = { leg: 0.09, legF: 0.03, arm: 0.16, armF: 0.04, walkLeg: 0.03, walkLegF: 0.02, walkArm: 0.08, armFwd: 0.34, elbow: 0.12 };   /* armFwd : les bras de l'animation d'origine pendent en arrière du corps, on les ramène le long des cuisses */
+const QP = new THREE.Quaternion(), QW = new THREE.Quaternion(), QM = new THREE.Quaternion(), VA = new THREE.Vector3(), VB = new THREE.Vector3(), VC = new THREE.Vector3(), VT = new THREE.Vector3(), VX = new THREE.Vector3(), VY = new THREE.Vector3();
 // vitesses de déplacement (m/s) pour lesquelles chaque cycle a été animé
 const GAITS = [['Walk_Loop', 1.45], ['Jog_Fwd_Loop', 3.3], ['Sprint_Loop', 6.4]];
 // zone du corps pilotée par chaque os (ordre de ZONES) ; 9 = tête et cou, jamais couverts
@@ -409,7 +410,7 @@ export class Human {
     this.mixer = new THREE.AnimationMixer(this.model);
     this.actions = {};
     for (const n in A.clips) this.actions[n] = this.mixer.clipAction(A.clips[n]);
-    for (const n of ['Sitting_Enter', 'Sitting_Exit', 'Interact', 'Jump_Start', 'Jump_Land', 'PickUp_Table']) { const a = this.actions[n]; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    for (const n of ['Sitting_Enter', 'Sitting_Exit', 'Interact', 'Jump_Start', 'Jump_Land', 'PickUp_Table', 'Punch_Jab', 'Punch_Cross', 'Roll', 'Hit_Chest']) { const a = this.actions[n]; a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
     this.current = null; this.once = null; this.wasSeated = false; this.stepped = false; this.sitY = 0; this.lastPhase = 0;
     this.mixer.addEventListener('finished', (e) => { if (this.once && e.action === this.actions[this.once]) this.once = null; });
     this.applyLook(look);
@@ -619,10 +620,10 @@ export class Human {
     const seated = !!s.seated, moving = s.speed > 0.15 && !seated;
     if (seated && !this.wasSeated && !s.driving) this.gesture('Sitting_Enter');
     if (!seated && this.wasSeated) this.once = null;
-    if (this.once && (moving || !s.onGround) && !/Sitting/.test(this.once)) this.once = null;
+    if (this.once && (moving || !s.onGround) && !/Sitting|Punch|Roll|Hit/.test(this.once)) this.once = null;
     this.wasSeated = seated;
     let name, rate = 1;
-    if (s.driving) name = 'Driving_Loop';
+    if (s.driving && !s.passenger) name = 'Driving_Loop';
     else if (seated) name = s.talking ? 'Sitting_Talking_Loop' : 'Sitting_Idle_Loop';
     else if (!s.onGround) name = 'Jump_Loop';
     else if (s.crouch) { name = moving ? 'Crouch_Fwd_Loop' : 'Crouch_Idle_Loop'; rate = moving ? THREE.MathUtils.clamp(s.speed / 1.2, 0.6, 1.5) : 1; }
@@ -635,7 +636,7 @@ export class Human {
     // les retouches de posture de l'image précédente sont retirées avant l'animation : le mélangeur ne réécrit un os que si sa valeur change
     if (this.posed) { for (const n of this.posed) this.bones[n].quaternion.copy(this.poseQ[n]); this.posed.length = 0; } else { this.posed = []; this.poseQ = {}; }
     // (un os déjà retouché dans cette image n'est pas sauvegardé une seconde fois : c'est sa valeur d'animation qui doit être rendue)
-    const keep = (n) => { const b = this.bones[n]; if (!this.posed.includes(n)) { (this.poseQ[n] || (this.poseQ[n] = new THREE.Quaternion())).copy(b.quaternion); this.posed.push(n); } return b; };
+    const keep = (n) => this.keep(n);
     this.mixer.update(dt);
     const pelvis = this.bones.pelvis; pelvis.position.copy(pelvis.norm).multiplyScalar(this.hipY);   // l'animation s'adapte à la longueur des jambes
     if (moving && s.onGround && act) {                               // un « pas » à chaque demi-cycle de marche
@@ -683,6 +684,13 @@ export class Human {
       }
       out[i] = THREE.MathUtils.clamp(out[i] + err * Math.min(1, dt * 10), 0, 0.7);
     });
+    // bras ramenés vers l'avant (repos, marche, discussion) : l'épaule pivote autour de l'axe latéral du personnage, le coude se détend
+    // au repos, chaque main est posée à hauteur de cuisse, juste devant l'axe du bassin (les deux bras deviennent symétriques) ; en marche, l'épaule pivote simplement vers l'avant
+    const calm = !seated && !s.driving && s.onGround && !s.crouch && !s.fight && !this.once, wk = calm && moving ? (s.speed < 1.9 ? 0.5 : s.speed < 4.4 ? 0.3 : 0.1) : 0;
+    this.fwdK = (this.fwdK || 0) + (wk - (this.fwdK || 0)) * Math.min(1, dt * 6);
+    if (this.fwdK > 0.01) for (const sd of ['l', 'r']) this.turn('upperarm_' + sd, AXX, -POSE.armFwd * this.fwdK);
+    if (this.poseK > 0.01 && calm && !s.noRest) { this.model.updateWorldMatrix(true, false); this.model.worldToLocal(this.bonePos('pelvis', V3));
+      for (const sd of ['l', 'r']) { this.model.worldToLocal(this.bonePos('hand_' + sd, V)); V.z = V3.z + 0.045; V.y -= 0.01; this.model.localToWorld(V); this.reach(sd, V2.copy(V), this.poseK); } }
     // appui au sol : la semelle la plus basse de la pose réellement jouée (animation + posture) repose sur le sol
     if (!seated && s.onGround && this.soles.length) {
       for (const n of SOLE_TIPS) this.bones[n].updateWorldMatrix(true, false);
@@ -695,6 +703,30 @@ export class Human {
     const hy = THREE.MathUtils.clamp(s.headYaw || 0, -1.1, 1.1);
     this.headYaw = (this.headYaw || 0) + (hy - (this.headYaw || 0)) * Math.min(1, dt * 5);
     if (Math.abs(this.headYaw) > 0.01) { keep('neck_01').rotateY(this.headYaw * 0.4); keep('head').rotateY(this.headYaw * 0.6); }
+  }
+
+  /** Os que l'on va retoucher après l'animation : sa valeur animée est mémorisée pour être rendue à l'image suivante. */
+  keep(n) { const b = this.bones[n]; if (!this.posed) { this.posed = []; this.poseQ = {}; } if (!this.posed.includes(n)) { (this.poseQ[n] || (this.poseQ[n] = new THREE.Quaternion())).copy(b.quaternion); this.posed.push(n); } return b; }
+  /** Applique à un os une rotation exprimée dans le repère du monde. */
+  turnWorld(n, q) { const b = this.keep(n); b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(QP); b.quaternion.premultiply(QP).premultiply(q).premultiply(QP.invert()); return b; }
+  /** Rotation d'un os autour d'un axe du personnage (x = côté, y = haut, z = avant du modèle), quel que soit le repère propre de l'os. */
+  turn(n, axis, ang) { this.model.getWorldQuaternion(QM); VX.copy(axis).applyQuaternion(QM); return this.turnWorld(n, QW.setFromAxisAngle(VX, ang)); }
+  /** Position monde d'un os. */
+  bonePos(n, out) { const b = this.bones[n]; b.updateWorldMatrix(true, false); return out.setFromMatrixPosition(b.matrixWorld); }
+  /** Tend la main (côté 'l' ou 'r') vers un point du monde : épaule et coude sont résolus ensemble (k = dosage de 0 à 1). À appeler après update(). */
+  reach(sd, target, k = 1) {
+    if (k <= 0.001) return; const ua = this.bones['upperarm_' + sd], la = this.bones['lowerarm_' + sd], h = this.bones['hand_' + sd];
+    this.keep('upperarm_' + sd); this.keep('lowerarm_' + sd); ua.updateWorldMatrix(true, true);
+    VA.setFromMatrixPosition(ua.matrixWorld); VB.setFromMatrixPosition(la.matrixWorld); VC.setFromMatrixPosition(h.matrixWorld);
+    const l1 = VA.distanceTo(VB), l2 = VB.distanceTo(VC), d = THREE.MathUtils.clamp(VA.distanceTo(target), Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.995);
+    VX.subVectors(VA, VB).normalize(); VY.subVectors(VC, VB).normalize();
+    const cur = Math.acos(THREE.MathUtils.clamp(VX.dot(VY), -1, 1)), want = Math.acos(THREE.MathUtils.clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
+    VT.crossVectors(VX, VY); if (VT.lengthSq() < 1e-6) { this.model.getWorldQuaternion(QM); VT.set(1, 0, 0).applyQuaternion(QM); } VT.normalize();
+    this.turnWorld('lowerarm_' + sd, QW.setFromAxisAngle(VT, (want - cur) * k));
+    ua.updateWorldMatrix(false, true); VC.setFromMatrixPosition(h.matrixWorld);
+    VX.subVectors(VC, VA).normalize(); VY.subVectors(target, VA).normalize();
+    QW.setFromUnitVectors(VX, VY); if (k < 1) QW.slerp(QM.identity(), 1 - k);
+    this.turnWorld('upperarm_' + sd, QW);
   }
 
   /** Libère la géométrie propre à ce personnage (les données communes restent partagées). */

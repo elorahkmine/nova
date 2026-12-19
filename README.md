@@ -2,7 +2,7 @@
 
 RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Projet indépendant.
 
-- Version : 0.7.1 (correctif du moteur vestimentaire après 0.7.0-A : aperçu de la garde-robe sur un studio neutre, résille à mailles constantes, escarpins remodelés, lingerie sans couture à bonnets lisses et bords nets, hauts en vraies pièces modelées, haut par-dessus le short, pantalon sans marque de culotte, jupe d'un seul tenant). Version précédente : 0.7.0-A, conservée comme point de retour (commit `c182fe5`).
+- Version : 0.8.0 (premières fonctionnalités jouables du plan d'accélération : habitacle et caméra du véhicule refaits, bras au repos ramenés le long du corps, relations entre adultes — aborder, discuter, flirter, câlin, baiser, couple, accompagner —, gestes à deux dans une voiture arrêtée, premier combat PvE dans une arène d'entraînement)
 - Ce qui existe et ce qui reste à faire : [ROADMAP.md](ROADMAP.md)
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)

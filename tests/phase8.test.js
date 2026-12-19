@@ -35,7 +35,7 @@ const N0 = { cut: 'aucun', mat: 'coton', color: '#101014' }, P = (cut, mat, colo
     const E = (fn, arg) => page.evaluate(fn, arg);
     const shot = async (n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `8-${profile}-${n}.png`) }); };
     const T = (name, cond, extra) => ok(`[${tag}] ${name}`, cond, extra);
-    T('démarrage, version 0.7.x', /^0\.7\./.test(await E(() => NOVA.version)) && await E(() => NOVA.profileName) === profile, await E(() => NOVA.version));
+    T('démarrage, version 0.7 ou plus', /^0\.([7-9]|\d\d)\./.test(await E(() => NOVA.version)) && await E(() => NOVA.profileName) === profile, await E(() => NOVA.version));
 
     await E(async () => {
       const V = NOVA.player.pos.constructor, v = new V(), w = new V();

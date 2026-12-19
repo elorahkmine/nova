@@ -16,10 +16,12 @@ import { CameraRig } from './camera/CameraRig.js';
 import { InputManager } from './input/InputManager.js';
 import { InteractionManager } from './interaction/InteractionManager.js';
 import { NpcManager } from './npc/NpcManager.js';
-import { Vehicle, setVehicleGlow } from './vehicle/Vehicle.js';
+import { Vehicle, setVehicleGlow, setCabinView } from './vehicle/Vehicle.js';
 import { setAnisotropy } from './world/Textures.js';
 import { AudioManager } from './audio/AudioManager.js';
 import { UIManager } from './ui/UIManager.js';
+import { Social } from './social/Social.js';
+import { Combat } from './combat/Combat.js';
 
 // Assemblage des modules. Aucun module ne dépend de main.js : ils communiquent par leurs
 // interfaces publiques et par le bus d'événements.
@@ -74,15 +76,19 @@ async function boot() {
   // --- état de jeu ---
   let clock = START_CLOCK;
   let driving = null;                   // véhicule conduit, ou null
-  const driveTarget = { pos: car.pos, eye: 1.12, camScale: 1.9, character: { setFirstPerson() {} } };
+  const driveTarget = { pos: car.pos, eye: 1.12, camScale: 1.9, eyePos: new THREE.Vector3(), character: { setFirstPerson(on) { character.setFirstPerson(on); setCabinView(on); } } };
   const tmp = new THREE.Vector3();
 
+  let carAsk = true;                    // voiture arrêtée avec un passager : les gestes à deux sont proposés une fois par arrêt
   const enterVehicle = (v) => {
-    driving = v; v.enter(); player.seat = null; player.crouch = false; rig.yaw = v.yaw; rig.pitch = 0.22;
+    const comp = social.companion; if (comp && comp.pos.distanceTo(player.pos) < 9) { comp.ride = v; carAsk = true; }
+    driving = v; v.enter(); player.seat = null; player.crouch = false; rig.yaw = v.yaw; rig.pitch = rig.firstPerson ? 0.06 : 0.22;
     driveTarget.pos = v.pos; audio.carDoor(); ui.hint('Joystick : accélérer / tourner · Sortir : bouton d\'action', 5000);
   };
   const exitVehicle = () => {
-    const out = driving.exit(); player.teleport(out, driving.yaw); driving = null; audio.carDoor(); ui.speed(null);
+    const comp = social.companion; if (comp?.ride) { social.cancel(); social.close(); comp.ride = null; comp.scripted = false; }
+    const v = driving, out = v.exit(); player.teleport(out, v.yaw); driving = null;
+    if (comp && !comp.scripted && comp.follow) { v.local(comp.pos, 1.7, 0.15, 0.2); if (comp.pos.distanceTo(out) < 1.2 || world.blocked(comp.pos)) v.local(comp.pos, -1.7, 0.15, 0.2); if (comp.pos.distanceTo(out) < 1.2) v.local(comp.pos, 0, 0.15, 3.6); }   /* le passager descend de son côté */ setCabinView(false); character.setFirstPerson(false); audio.carDoor(); ui.speed(null);
   };
 
   // --- sauvegarde locale du personnage (compatible avec les sauvegardes 0.1.0) ---
@@ -98,6 +104,12 @@ async function boot() {
     if (typeof rec.clock === 'number') clock = rec.clock;
     if (rec.vehicle) { car.pos.set(rec.vehicle.x, 0, rec.vehicle.z); car.yaw = rec.vehicle.yaw; car.sync(); car.park(); }
   }
+  let saveSoon = () => {};
+  const social = new Social({ npcs, player, character: () => character, hint: (t, ms) => ui.hint(t, ms), onChange: () => saveSoon() });
+  social.load(rec?.social);
+  const combat = new Combat({ scene: gfx.scene, world, player, character: () => character, rig, camera: gfx.camera, hint: (t, ms) => ui.hint(t, ms), audio, shadows: profile.shadows, onChange: () => saveSoon() });
+  combat.load(rec?.combat);
+  if (rec?.social && Number.isInteger(rec.social.follow) && npcs.npcs[rec.social.follow]) npcs.npcs[rec.social.follow].follow = true;
   if (rec?.home?.mood) world.home.setMood(rec.home.mood);            // ambiance lumineuse du logement
   // --- apparence, tenues et personnages (chaque personnage = une sauvegarde indépendante) ---
   let look = normalizeLook(rec?.look), outfits = Array.isArray(rec?.outfits) ? rec.outfits.filter((o) => o && typeof o === 'object' && o.parts && typeof o.parts === 'object').slice(0, 8) : [], charName = rec?.name || 'Personnage';
@@ -116,7 +128,7 @@ async function boot() {
   const show = { yaw: 0, camYaw: 0, view: 'corps', zoom: 1, place: null };   // place : dressing ou miroir d'où le vestiaire a été ouvert
   // le personnage est décalé à gauche de l'écran (le panneau est à droite) : il se tourne vers la caméra, pas vers l'axe de visée
   const lead = () => Math.atan(Math.tan(THREE.MathUtils.degToRad(gfx.camera.fov / 2)) * gfx.camera.aspect * 0.5);
-  let saveTimer = 0; const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(), 500); };   // les curseurs n'écrivent pas la sauvegarde à chaque pixel
+  let saveTimer = 0; saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => save(), 500); };   // les curseurs n'écrivent pas la sauvegarde à chaque pixel
   const showLight = new THREE.PointLight(0xffffff, 9, 7, 1.6); showLight.visible = false; gfx.scene.add(showLight);
   // Studio du vestiaire : pendant la personnalisation, seul le personnage est dessiné, sur un fond neutre et un sol clair.
   // (La caméra d'aperçu était posée dans le monde : un banc, un mur ou un meuble pouvait masquer presque tout le personnage.)
@@ -154,13 +166,14 @@ async function boot() {
     rotate: (d) => { show.yaw += d; }, setView: (v) => { show.view = v; show.zoom = 1; },
     face: (a) => { show.yaw = show.camYaw + Math.PI + lead() + a; },      // 0 = de face, π/2 = de profil, π = de dos
   });
-  const openWardrobe = (tab, place = null) => { if (driving) { ui.hint('Descendez du véhicule pour changer de tenue', 3000); return; } show.place = place; wardrobe.show(tab, !!place); };
+  const openWardrobe = (tab, place = null) => { if (combat.active || social.busy) return; if (driving) { ui.hint('Descendez du véhicule pour changer de tenue', 3000); return; } show.place = place; wardrobe.show(tab, !!place); };
   document.getElementById('btn-wardrobe').addEventListener('click', () => (wardrobe.open ? wardrobe.hide() : openWardrobe()));
 
   const snapshot = () => {
-    const p = driving ? driving.exitSpot() : show.back || player.pos;   // vestiaire ouvert au dressing : on enregistre la place d'origine            // au volant : on enregistre la position à pied équivalente
+    const p = combat.back ? combat.back.pos : driving ? driving.exitSpot() : show.back || player.pos;   // vestiaire ouvert au dressing : on enregistre la place d'origine            // au volant : on enregistre la position à pied équivalente
     return { name: charName, look, outfits, position: { x: p.x, y: p.y, z: p.z }, yaw: player.yaw, camYaw: rig.yaw, cameraMode: rig.mode, clock,
-      vehicle: { x: car.pos.x, z: car.pos.z, yaw: car.yaw }, home: { mood: world.home.mood } };
+      vehicle: { x: car.pos.x, z: car.pos.z, yaw: car.yaw }, home: { mood: world.home.mood },
+      social: { ...social.data, follow: social.companion ? social.companion.id : null }, combat: combat.data };
   };
   const save = () => saves.save(SLOT, snapshot()).catch((e) => console.warn('[Save]', e));
   setInterval(save, 5000);
@@ -179,8 +192,8 @@ async function boot() {
   });
 
   bus.on('ui:menu', (open) => { input.enabled = !open; audio.click(); if (open) { input.reset(); document.exitPointerLock?.(); } });
-  bus.on('player:respawn', () => { if (driving) exitVehicle(); player.teleport(world.spawn); });
-  bus.on('player:home', () => { if (driving) exitVehicle(); if (player.seated) player.rise(); player.teleport(world.home.spawn, Math.PI / 2); rig.yaw = Math.PI / 2; ui.hint('Votre logement : le dressing et le miroir sont le long du mur', 6000); });
+  bus.on('player:respawn', () => { if (combat.active) combat.leave(); if (driving) exitVehicle(); player.teleport(world.spawn); });
+  bus.on('player:home', () => { if (combat.active) combat.leave(); if (driving) exitVehicle(); if (player.seated) player.rise(); player.teleport(world.home.spawn, Math.PI / 2); rig.yaw = Math.PI / 2; ui.hint('Votre logement : le dressing et le miroir sont le long du mur', 6000); });
   bus.on('settings:profile', async () => { await save(); location.reload(); });
   bus.on('settings:volume', () => audio.applyVolumes());
 
@@ -206,16 +219,32 @@ async function boot() {
       const dyaw = driving.update(dt, input);
       rig.yaw += dyaw;                                               // la caméra suit le cap de la voiture
       if (driving.impact) audio.bump();
-      driving.seat(tmp); character.root.position.copy(tmp); character.root.rotation.y = driving.yaw;
+      driving.seat(tmp); character.root.position.copy(tmp); character.root.rotation.y = driving.yaw; driving.eye(driveTarget.eyePos);
       player.pos.copy(driving.pos); player.yaw = driving.yaw;
       character.update(dt, { speed: 0, onGround: true, seated: true, driving: true });
       input.consumeJump(); input.consumeCrouch();
       ui.action(Math.abs(driving.speed) < 1.5 ? 'Sortir' : null);
+      { const comp = social.companion?.ride ? social.companion : null, still = Math.abs(driving.speed) < 0.3; social.still = still;      /* gestes à deux : uniquement à l'arrêt complet */
+        if (comp && !still) { if (social.busy) social.cancel(); if (social.target) social.close(); carAsk = true; }
+        else if (comp && carAsk && !social.target && !social.busy) { social.open(comp, true); carAsk = false; } }
+      setCabinView(rig.firstPerson || social.busy);                    /* pendant un geste à deux, les vitres s'éclaircissent pour que la scène reste lisible de l'extérieur */
       ui.speed(Math.abs(driving.speed) * 3.6);
       focus = driving.pos;
-      rig.update(dt, driveTarget, input.consumeLook(), world.colliders);
+      if (social.busy) {                                             // geste à deux dans la voiture arrêtée : caméra posée devant le pare-brise, les deux personnages visibles
+        character.setFirstPerson(false); input.consumeLook(); driving.local(tmp, 0, 1.24, -1.7); gfx.camera.position.lerp(tmp, Math.min(1, dt * 5)); driving.local(tmp, 0, 1.0, 0.3); gfx.camera.lookAt(tmp);
+      } else rig.update(dt, driveTarget, input.consumeLook(), world.colliders);
       if (act && Math.abs(driving.speed) < 1.5) exitVehicle();
+    } else if (combat.active) {                                      // arène : le temps de jeu suit la vitesse choisie (x1, x2, x4)
+      const cdt = dt * combat.speed;
+      player.update(cdt, combat.input(input), rig.yaw, false);
+      combat.update(cdt);
+      if (combat.active) { rig.update(dt, player, input.consumeLook(), world.colliders); if (character.stepped) audio.step(false, player.speed > 4); }
+      ui.action(null); focus = player.pos;
+    } else if (social.busy) {                                        // scène à deux : le joueur ne se déplace pas ; bouger l'interrompt
+      if (Math.hypot(input.move.x, input.move.y) > 0.7 || input.consumeJump()) social.cancel();
+      input.consumeCrouch(); rig.update(dt, player, input.consumeLook(), world.colliders); ui.action(null); focus = player.pos;
     } else {
+      social.still = true;
       player.update(dt, input, rig.yaw, rig.firstPerson);
       if (player.pos.y < -20) player.teleport(world.spawn);          // filet de sécurité
       if (character.stepped) audio.step(indoors(player.pos), player.speed > 4);
@@ -226,7 +255,9 @@ async function boot() {
       if (act) {
         if (player.seated) player.rise();
         else if (it?.type === 'seat') { player.sit(it); audio.click(); }
-        else if (it?.type === 'vehicle') enterVehicle(it.vehicle);
+        else if (it?.type === 'vehicle') { social.close(); enterVehicle(it.vehicle); }
+        else if (it?.type === 'npc') { if (social.target === it.npc) social.close(); else { social.close(); social.open(it.npc); audio.click(); } }
+        else if (it?.type === 'arena') { social.close(); combat.enter(); audio.click(); }
         else if (it?.type === 'dressing') openWardrobe('tenue', it);   // on se change sur place, dans la pièce
         else if (it?.type === 'mirror') openWardrobe('corps', it);
         else if (it?.type === 'door') { it.use(); audio.click(); }
@@ -236,6 +267,7 @@ async function boot() {
     }
     const camPos = gfx.camera.position, indoor = indoors(camPos);
     npcs.update(dt, player.pos, t);
+    social.update(dt, driving);
     world.update(t, dt, player.pos);
     clock = (clock + dt * CLOCK_RATE) % 1440;
     sky.update(clock, focus, camPos);
@@ -270,7 +302,7 @@ async function boot() {
   };
 
   // crochet de test / débogage
-  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions,
+  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions, social, combat,
     get driving() { return driving; }, get clock() { return clock; }, set clock(v) { clock = v; } };
 
   ui.progress(1, 'Prêt');
