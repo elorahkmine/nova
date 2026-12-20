@@ -7,7 +7,11 @@ Règles permanentes : personnages exclusivement adultes ; interactions intimes t
 activités criminelles entièrement fictives ; budget 0 € (aucun service ni contenu payant) ; les sauvegardes existantes
 restent lisibles d'une version à l'autre.
 
-## En jeu aujourd'hui (version 0.8.0)
+## En jeu aujourd'hui (version 0.9.0)
+
+- Nouveau en 0.9.0 — activités : livraisons en voiture (borne orange près de la voiture, colonne lumineuse, temps limité, crédits), bar (verre à 15 cr, piste de danse ; le partenaire danse avec vous), crédits communs affichés en haut.
+- Nouveau en 0.9.0 — passants : offrir un verre (20 cr), danser ensemble.
+- Nouveau en 0.9.0 — combat : Cogneur, Lame (rapide), Colosse (coup lourd imparable), Champion (boss toutes les cinq victoires).
 
 - Nouveau en 0.8.0 — véhicule : habitacle creux (sièges, tableau de bord, volant qui tourne), caméra intérieure placée aux yeux du conducteur, passager.
 - Nouveau en 0.8.0 — posture : au repos les mains reposent le long des cuisses (résolution du bras, valable pour toutes les morphologies) ; en marche l'épaule est ramenée vers l'avant.

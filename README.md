@@ -2,7 +2,7 @@
 
 RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Projet indépendant.
 
-- Version : 0.8.1 (une pose distincte par geste : saluer, discuter, flirter, câlin, embrasser, baiser romantique, câlin par derrière ; distance réglée sur les corps ; scènes à états) — 0.8.0 : (premières fonctionnalités jouables du plan d'accélération : habitacle et caméra du véhicule refaits, bras au repos ramenés le long du corps, relations entre adultes — aborder, discuter, flirter, câlin, baiser, couple, accompagner —, gestes à deux dans une voiture arrêtée, premier combat PvE dans une arène d'entraînement)
+- Version : 0.9.0 (activités : livraisons en voiture rémunérées, bar — commander un verre, piste de danse —, crédits affichés ; passants : offrir un verre, danser ensemble ; combat : trois types d'ennemis et un boss, coup lourd à esquiver ; caméra du véhicule vérifiée sous tous les angles) — 0.8.1 : une pose par geste romantique
 - Ce qui existe et ce qui reste à faire : [ROADMAP.md](ROADMAP.md)
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)

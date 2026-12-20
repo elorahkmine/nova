@@ -258,3 +258,10 @@ Tests : `node tests/phase8.test.js`.
 - **Combat** (`src/combat/Combat.js`) : arène à l'écart (x = 600, z = 600), `combat.input(input)` filtre les entrées (saut = esquive, déplacement automatique), `combat.update(dt × vitesse)`.
   Progression enregistrée sous `combat` : `{ xp, level, credits, wins, losses, gear[], best }`. Les anciennes sauvegardes, sans ces champs, se chargent avec les valeurs de départ.
 - **Tests** : `tests/phase10.test.js` (36 contrôles en jeu).
+
+## Ajouts de la version 0.9.0
+
+- `src/world/Activities.js` : crédits communs (`combat.data.credits`), comptoir du bar (`drink`), piste de danse (`dance`), livraisons (`delivery`). Enregistré sous `activities` : `{ deliveries, drinks, dances, earned }`.
+- `Human.update` : état `dance` (animation Dance_Loop). `NpcManager` : drapeau `dance` d'un habitant.
+- `Combat` : table `FOES` (types d'ennemis, boss), coup lourd imparable.
+- Tests : `tests/phase11.test.js`.

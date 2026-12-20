@@ -14,6 +14,14 @@ const ACTIONS = [['light', 'Léger', 'J'], ['heavy', 'Lourd', 'K'], ['dodge', 'E
 const KEYS = { KeyJ: 'light', KeyK: 'heavy', KeyQ: 'parry', KeyR: 'wave', KeyT: 'heal', KeyX: 'auto', KeyB: 'speed' };
 const COST = { heavy: 15, dodge: 25, wave: 40, heal: 30 }, CD = { light: 0.38, heavy: 0.95, dodge: 0.8, parry: 1, wave: 6, heal: 14 };
 const V = new THREE.Vector3();
+// Types d'ennemis : le Cogneur est équilibré, la Lame est rapide et fragile, le Colosse frappe fort et lentement (son coup lourd, signalé en rouge, ne se pare pas : il faut l'esquiver).
+// Toutes les cinq victoires, un boss (le Champion) réunit les trois styles.
+const FOES = {
+  brute: { name: 'Cogneur des Reapers', hp: 1, dmg: 1, speed: 1, wind: 0.5, wait: [1.5, 1.1], scale: 1 },
+  blade: { name: 'Lame d\'Iron Saints', hp: 0.7, dmg: 0.75, speed: 1.35, wind: 0.32, wait: [0.8, 0.6], scale: 0.97 },
+  colossus: { name: 'Colosse de Black Ledger', hp: 1.7, dmg: 1.6, speed: 0.75, wind: 0.85, wait: [2, 1], scale: 1.12, heavy: true },
+  boss: { name: 'Champion de Nightfall', hp: 2.6, dmg: 1.3, speed: 1.15, wind: 0.45, wait: [1, 0.7], scale: 1.08, heavy: true, boss: true },
+};
 const wrap = (a) => { a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.PI * 2; return a - Math.PI; };
 const yawTo = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
 
@@ -91,10 +99,14 @@ export class Combat {
     const lvl = this.data.level, r = this.rng, look = HumanAssets.ready ? randomLook(r, 'm') : LOOKS[1];
     const c = makeCharacter(this.scene, look, { shadows: this.shadows, detail: false });
     const hp = Math.round((70 + lvl * 22) * (count > 1 ? 0.7 : 1));
-    const e = { c, name: ['Sbire des Reapers', 'Cogneur de ruelle', 'Mercenaire chromé', 'Gardien du ring'][(this.data.wins + i) % 4] + ' · niv. ' + lvl, hp, max: hp, dmg: 8 + lvl * 1.6,
+    const w = this.data.wins, type = count === 1 && w % 5 === 4 ? 'boss' : w < 1 ? 'brute' : ['brute', 'blade', 'colossus'][(w + i) % 3], F = FOES[type];
+    c.root.scale.setScalar(F.scale); if (F.boss || F.heavy) this.tint(c, F.boss ? 0xff3a5a : 0xffa030);
+    const e = { c, type, F, name: F.name + ' · niv. ' + lvl, hp: Math.round(hp * F.hp), max: Math.round(hp * F.hp), dmg: (8 + lvl * 1.6) * F.dmg,
       pos: new THREE.Vector3(CENTER.x + (count > 1 ? (i ? 2 : -2) : 0), 0, CENTER.z - 4), yaw: Math.PI, cur: 0, wait: 1.2 + i * 0.8, wind: 0, stun: 0, dead: 0, guard: 0 };
     c.root.position.copy(e.pos); c.root.rotation.y = e.yaw; this.enemies.push(e);
   }
+  /** Liseré lumineux autour d'un ennemi dangereux (lecture immédiate du danger). */
+  tint(c, color) { const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.55, 28), new THREE.MeshBasicMaterial({ color })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; c.root.add(ring); }
   clear() { for (const e of this.enemies) { this.scene.remove(e.c.root); e.c.dispose?.(); } this.enemies = []; this.waveFx.visible = false; this.mark.visible = false; this.$('cb-float').innerHTML = ''; }
   /** Quitte l'arène : retour à l'endroit d'où l'on venait. */
   leave() {
@@ -161,7 +173,7 @@ export class Combat {
     const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = Math.hypot(dx, dz);
     if (d > 1.55) { out.x = dx / d; out.z = dz / d; out.run = d > 4; }
     const danger = this.enemies.find((e) => e.hp > 0 && e.wind > 0 && e.wind < 0.22 && e.pos.distanceTo(p.pos) < 2.4);
-    if (danger && !this.dodged) { this.dodged = true; if (this.rng() < 0.6) { if (!this.act('parry')) this.act('dodge'); } }
+    if (danger && !this.dodged) { this.dodged = true; if (danger.heavy) this.act('dodge'); else if (this.rng() < 0.6) { if (!this.act('parry')) this.act('dodge'); } }
     if (!danger) this.dodged = false;
     if (this.hp < this.maxHp * 0.4) this.act('heal');
     if (d < 3.2 && this.ready('wave') && (this.living.length > 1 || t.hp > 45)) this.act('wave');
@@ -202,8 +214,9 @@ export class Combat {
     if (live && e.stun <= 0) {
       e.yaw += wrap(Math.atan2(-dx, -dz) - e.yaw) * Math.min(1, dt * 8);
       if (e.wind > 0) { e.wind -= dt; if (e.wind <= 0) this.strike(e, d); }
-      else if (d > 1.45) { speed = Math.min(3.1, (d - 1.2) * 3); e.pos.x += dx / d * speed * dt; e.pos.z += dz / d * speed * dt; }
-      else { e.wait -= dt; if (e.wait <= 0) { e.wind = 0.5; e.wait = 1.5 + this.rng() * 1.1; c.gesture?.(this.rng() < 0.5 ? 'Punch_Cross' : 'Punch_Jab'); } }
+      else if (d > 1.45) { speed = Math.min(3.1 * e.F.speed, (d - 1.2) * 3); e.pos.x += dx / d * speed * dt; e.pos.z += dz / d * speed * dt; }
+      else { e.wait -= dt; if (e.wait <= 0) { e.heavy = !!e.F.heavy && this.rng() < 0.45; e.wind = e.heavy ? e.F.wind * 1.5 : e.F.wind; e.wait = e.F.wait[0] + this.rng() * e.F.wait[1];
+        c.gesture?.(e.heavy || this.rng() < 0.5 ? 'Punch_Cross' : 'Punch_Jab'); if (e.heavy) this.float(e.pos, '⚠ Coup lourd', 'pain'); } }
     }
     for (const o of this.enemies) if (o !== e && o.hp > 0) { const ox = e.pos.x - o.pos.x, oz = e.pos.z - o.pos.z, od = Math.hypot(ox, oz); if (od < 0.9 && od > 1e-3) { e.pos.x += ox / od * (0.9 - od) * 0.5; e.pos.z += oz / od * (0.9 - od) * 0.5; } }
     const ex = e.pos.x - CENTER.x, ez = e.pos.z - CENTER.z, er = Math.hypot(ex, ez); if (er > RADIUS) { e.pos.x = CENTER.x + ex / er * RADIUS; e.pos.z = CENTER.z + ez / er * RADIUS; }
@@ -213,8 +226,10 @@ export class Combat {
   strike(e, d) {
     const p = this.player; if (d > 2.1) return;
     if (this.iframe > 0) { this.stats.dodges++; this.float(p.pos, 'Esquive', 'info'); return; }
-    if (this.parryT > 0) { this.stats.parries++; this.float(p.pos, 'Parade !', 'info'); e.stun = 1.4; e.c.gesture?.('Hit_Chest'); this.en = Math.min(this.maxEn, this.en + 15); return; }
-    const v = Math.round(e.dmg * (0.85 + this.rng() * 0.3)); this.hp = Math.max(0, this.hp - v); this.stats.taken += v; this.combo = 0; this.stun = 0.25; this.pending = [];
+    if (this.parryT > 0 && e.heavy) { this.float(p.pos, 'Imparable !', 'pain'); }
+    else if (this.parryT > 0) { this.stats.parries++; this.float(p.pos, 'Parade !', 'info'); e.stun = 1.4; e.c.gesture?.('Hit_Chest'); this.en = Math.min(this.maxEn, this.en + 15); return; }
+    if (this.parryT > 0 && !e.heavy) return;
+    const v = Math.round(e.dmg * (e.heavy ? 1.8 : 1) * (0.85 + this.rng() * 0.3)); this.hp = Math.max(0, this.hp - v); this.stats.taken += v; this.combo = 0; this.stun = 0.25; this.pending = [];
     this.character().gesture?.('Hit_Chest'); this.float(p.pos, '-' + v, 'pain'); this.audio?.bump?.();
   }
 

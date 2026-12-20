@@ -74,7 +74,7 @@ export class NpcManager {
       root.visible = true;
       root.position.copy(n.pos); root.rotation.y = n.yaw;
       if (dist < NEAR || (this.frame + i) % 3 === 0)
-        n.c.update(dist < NEAR ? dt : dt * 3, { speed: n.cur, onGround: true, seated: n.kind === 'sit', talking: talking && !n.engaged && !n.follow, headYaw });
+        n.c.update(dist < NEAR ? dt : dt * 3, { speed: n.cur, onGround: true, seated: n.kind === 'sit', talking: talking && !n.engaged && !n.follow, headYaw, dance: n.dance && n.cur < 0.2 });
     }
   }
 

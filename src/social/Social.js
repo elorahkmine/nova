@@ -6,10 +6,10 @@ import * as THREE from 'three';
 export const STAGES = ['Inconnu', 'Connaissance', 'Attirance', 'Partenaire'];
 const NAMES = { f: ['Mira', 'Jade', 'Nyx', 'Lena', 'Sora', 'Iris', 'Kali', 'Vega', 'Rhea', 'Ayla', 'Zoé', 'Nova', 'Esmé', 'Tara', 'Lyra', 'Inès'],
   m: ['Kai', 'Dax', 'Ren', 'Milo', 'Axel', 'Noé', 'Jin', 'Orion', 'Zed', 'Tom', 'Eliott', 'Sacha', 'Nils', 'Yuri', 'Malo', 'Evan'] };
-const SCENES = { greet: 2, talk: 3.6, flirt: 3, hug: 4.2, kiss: 2.2, kissLong: 7, hugBehind: 4.8, carKiss: 3.2, carHug: 3.6, carTalk: 3, refuse: 1.8 };
+const SCENES = { greet: 2, talk: 3.6, flirt: 3, hug: 4.2, kiss: 2.2, kissLong: 7, hugBehind: 4.8, carKiss: 3.2, carHug: 3.6, carTalk: 3, refuse: 1.8, dance: 8, gift: 2.4 };
 // Mise en place de chaque geste à pied : distance de départ entre les racines, et réglage continu sur une mesure réelle des corps
 // (m : os mesurés, gap : écart horizontal visé entre ces os). Ainsi les corps se touchent sans se traverser, quelles que soient tailles et morphologies.
-const PLACE = { greet: { d: 1.1 }, talk: { d: 0.95 }, flirt: { d: 0.7 }, refuse: { d: 0.9 },
+const PLACE = { dance: { d: 0.85 }, gift: { d: 0.62 }, greet: { d: 1.1 }, talk: { d: 0.95 }, flirt: { d: 0.7 }, refuse: { d: 0.9 },
   hug: { d: 0.36, m: 'spine_03', gap: 0.3 }, kiss: { d: 0.42, m: 'head', gap: 0.19 }, kissLong: { d: 0.4, m: 'head', gap: 0.165 }, hugBehind: { d: 0.3, m: 'spine_03', gap: 0.2, behind: true } };
 const FADE = 0.5;
 const AXX = new THREE.Vector3(1, 0, 0), AXY = new THREE.Vector3(0, 1, 0), AXZ = new THREE.Vector3(0, 0, 1);
@@ -43,7 +43,8 @@ export class Social {
     const r = this.rel(n), o = [];
     if (car) { o.push(['carTalk', 'Discuter']); if (r.s >= 2) o.push(['carKiss', 'Embrasser'], ['carHug', 'Câlin']); return o; }
     o.push(['greet', r.met ? 'Saluer' : 'Se présenter']);
-    if (r.met) o.push(['talk', 'Discuter'], ['flirt', 'Flirter']);
+    if (r.met) o.push(['talk', 'Discuter'], ['flirt', 'Flirter'], ['gift', 'Offrir un verre · 20 cr']);
+    if (r.s >= 1 && r.a >= 20) o.push(['dance', 'Danser ensemble']);
     if (r.a >= 25) o.push(['follow', n.follow ? 'Rester ici' : 'Viens avec moi']);
     if (r.s >= 2) o.push(['hug', 'Câlin'], ['kiss', 'Embrasser']);
     if (r.s === 2 && r.a >= 70) o.push(['propose', 'Sortir ensemble']);
@@ -83,6 +84,8 @@ export class Social {
       case 'hug': case 'carHug': accepted = r.s >= 3 || ok(0.65 + (r.a - 40) / 100); text = accepted ? `Vous serrez ${n.name} dans vos bras.` : `${n.name} préfère garder un peu de distance.`; if (accepted) this.gain(n, 5); break;
       case 'kiss': case 'carKiss': accepted = r.s >= 3 || ok(0.5 + (r.a - 40) / 80); text = accepted ? `Vous embrassez ${n.name}.` : `${n.name} détourne doucement la tête : pas maintenant.`; if (accepted) this.gain(n, 6); break;
       case 'propose': accepted = ok(0.55 + (r.a - 70) / 60); if (accepted) { r.s = 3; this.data.partner = n.id; r.a = Math.max(r.a, 80); this.onChange(); } text = accepted ? `${n.name} accepte : vous êtes ensemble.` : `${n.name} a besoin d'un peu de temps.`; break;
+      case 'gift': if (this.wallet && !this.wallet.pay(20)) return false; text = `${n.name} accepte le verre avec un sourire.`; this.gain(n, 10); break;
+      case 'dance': accepted = r.s >= 2 || ok(0.55 + r.a / 120); text = accepted ? `${n.name} se met à danser avec vous.` : `${n.name} n'a pas envie de danser maintenant.`; if (accepted) this.gain(n, 7); break;
       case 'kissLong': text = `Un long baiser avec ${n.name}.`; this.gain(n, 4); break;
       case 'hugBehind': text = `Vous enlacez ${n.name}.`; this.gain(n, 4); break;
       default: return false;
@@ -127,8 +130,8 @@ export class Social {
       const bx = tx + (sc.from.x - tx) * out * (pl.m ? 0.35 : 0), bz = tz + (sc.from.z - tz) * out * (pl.m ? 0.35 : 0);      /* en se quittant, on recule d'un pas : pas de saut de position */
       p.pos.x = sc.from.x + (bx - sc.from.x) * m; p.pos.z = sc.from.z + (bz - sc.from.z) * m; p.yaw = sc.fromYaw + wrap(yawP - sc.fromYaw) * m; p.vel.set(0, 0, 0); p.speed = 0;
       const talkC = sc.kind === 'talk', talkO = sc.kind === 'talk' || sc.kind === 'greet' || sc.kind === 'refuse';
-      c.root.position.copy(p.pos); c.root.rotation.y = p.yaw; c.update(dt, { speed: 0, onGround: true, talking: talkC, noRest: true });
-      o.root.position.copy(n.pos); o.root.rotation.y = n.yaw; o.update(dt, { speed: 0, onGround: true, talking: talkO, noRest: true });
+      c.root.position.copy(p.pos); c.root.rotation.y = p.yaw; c.update(dt, { speed: 0, onGround: true, talking: talkC, noRest: true, dance: sc.kind === 'dance' });
+      o.root.position.copy(n.pos); o.root.rotation.y = n.yaw; o.update(dt, { speed: 0, onGround: true, talking: talkO, noRest: true, dance: sc.kind === 'dance' });
       c.root.updateMatrixWorld(true); o.root.updateMatrixWorld(true);
       const pose = this['pose_' + sc.kind]; if (pose) pose.call(this, c, o, k, sc);
       if (pl.m && sc.t > 0.72) {                                  /* une fois l'approche terminée seulement */                                       // réglage de la distance sur les corps réellement posés
@@ -161,6 +164,10 @@ export class Social {
     axes(o); o.bonePos('head', A); o.reach('r', T.copy(A).addScaledVector(S, -0.11).addScaledVector(F, -0.02).setY(A.y + 0.04 + Math.sin(sc.t * 2) * 0.015), k);
     o.turn('spine_01', AXY, 0.18 * k); o.turn('head', AXZ, 0.16 * k); o.turn('head', AXY, -0.15 * k); o.turn('head', AXX, 0.08 * k);
   }
+  /** Offrir : le joueur tend la main, l'autre vient la prendre au milieu. */
+  pose_gift(c, o, k, sc) { c.bonePos('spine_02', A); o.bonePos('spine_02', B); T.addVectors(A, B).multiplyScalar(0.5); T.y -= 0.12; c.reach('r', T, k, 0.6); o.reach('r', T, k * Math.min(1, sc.t / 1.2), 0.6); }
+  /** Danser ensemble : chacun suit l'animation de danse, face à face ; les têtes se cherchent. */
+  pose_dance(c, o, k, sc) { c.turn('head', AXZ, Math.sin(sc.t * 2) * 0.1 * k); o.turn('head', AXZ, -Math.sin(sc.t * 2) * 0.1 * k); }
   /** Refus : l'autre recule légèrement la tête et la secoue, une main levée devant lui. */
   pose_refuse(c, o, k, sc) {
     axes(o); o.bonePos('spine_03', A); o.reach('r', T.copy(A).addScaledVector(F, 0.3).addScaledVector(S, -0.08).setY(A.y + 0.05), k * 0.8);

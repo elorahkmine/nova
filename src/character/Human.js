@@ -630,7 +630,7 @@ export class Human {
     else if (moving) {
       const g = s.speed < 1.9 ? GAITS[0] : s.speed < 4.4 ? GAITS[1] : GAITS[2];
       name = g[0]; rate = THREE.MathUtils.clamp(s.speed / g[1], 0.55, 1.5);
-    } else name = s.talking ? 'Idle_Talking_Loop' : 'Idle_Loop';
+    } else name = s.dance ? 'Dance_Loop' : s.talking ? 'Idle_Talking_Loop' : 'Idle_Loop';
     if (!this.once) this.play(name, seated || this.current?.startsWith('Sitting') ? 0.3 : 0.22);
     const act = this.actions[this.current]; if (act && !this.once) act.timeScale = rate;
     // les retouches de posture de l'image précédente sont retirées avant l'animation : le mélangeur ne réécrit un os que si sa valeur change

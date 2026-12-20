@@ -22,6 +22,7 @@ import { AudioManager } from './audio/AudioManager.js';
 import { UIManager } from './ui/UIManager.js';
 import { Social } from './social/Social.js';
 import { Combat } from './combat/Combat.js';
+import { Activities } from './world/Activities.js';
 
 // Assemblage des modules. Aucun module ne dépend de main.js : ils communiquent par leurs
 // interfaces publiques et par le bus d'événements.
@@ -109,6 +110,8 @@ async function boot() {
   social.load(rec?.social);
   const combat = new Combat({ scene: gfx.scene, world, player, character: () => character, rig, camera: gfx.camera, hint: (t, ms) => ui.hint(t, ms), audio, shadows: profile.shadows, onChange: () => saveSoon() });
   combat.load(rec?.combat);
+  const activities = new Activities({ scene: gfx.scene, world, player, character: () => character, combat, social, hint: (t, ms) => ui.hint(t, ms), audio, onChange: () => saveSoon() });
+  activities.load(rec?.activities); social.wallet = activities;
   if (rec?.social && Number.isInteger(rec.social.follow) && npcs.npcs[rec.social.follow]) npcs.npcs[rec.social.follow].follow = true;
   if (rec?.home?.mood) world.home.setMood(rec.home.mood);            // ambiance lumineuse du logement
   // --- apparence, tenues et personnages (chaque personnage = une sauvegarde indépendante) ---
@@ -173,7 +176,7 @@ async function boot() {
     const p = combat.back ? combat.back.pos : driving ? driving.exitSpot() : show.back || player.pos;   // vestiaire ouvert au dressing : on enregistre la place d'origine            // au volant : on enregistre la position à pied équivalente
     return { name: charName, look, outfits, position: { x: p.x, y: p.y, z: p.z }, yaw: player.yaw, camYaw: rig.yaw, cameraMode: rig.mode, clock,
       vehicle: { x: car.pos.x, z: car.pos.z, yaw: car.yaw }, home: { mood: world.home.mood },
-      social: { ...social.data, follow: social.companion ? social.companion.id : null }, combat: combat.data };
+      social: { ...social.data, follow: social.companion ? social.companion.id : null }, combat: combat.data, activities: activities.data };
   };
   const save = () => saves.save(SLOT, snapshot()).catch((e) => console.warn('[Save]', e));
   setInterval(save, 5000);
@@ -243,6 +246,8 @@ async function boot() {
     } else if (social.busy) {                                        // scène à deux : le joueur ne se déplace pas ; bouger l'interrompt
       if (Math.hypot(input.move.x, input.move.y) > 0.7 || input.consumeJump()) social.cancel();
       input.consumeCrouch(); rig.update(dt, player, input.consumeLook(), world.colliders); ui.action(null); focus = player.pos;
+    } else if (activities.dancing && activities.update(dt, input, null)) {
+      rig.update(dt, player, input.consumeLook(), world.colliders); ui.action(null); focus = player.pos;
     } else {
       social.still = true;
       player.update(dt, input, rig.yaw, rig.firstPerson);
@@ -257,6 +262,7 @@ async function boot() {
         else if (it?.type === 'seat') { player.sit(it); audio.click(); }
         else if (it?.type === 'vehicle') { social.close(); enterVehicle(it.vehicle); }
         else if (it?.type === 'npc') { if (social.target === it.npc) social.close(); else { social.close(); social.open(it.npc); audio.click(); } }
+        else if (it && activities.use(it)) social.close();
         else if (it?.type === 'arena') { social.close(); combat.enter(); audio.click(); }
         else if (it?.type === 'dressing') openWardrobe('tenue', it);   // on se change sur place, dans la pièce
         else if (it?.type === 'mirror') openWardrobe('corps', it);
@@ -268,6 +274,7 @@ async function boot() {
     const camPos = gfx.camera.position, indoor = indoors(camPos);
     npcs.update(dt, player.pos, t);
     social.update(dt, driving);
+    if (!activities.dancing) activities.update(dt, input, driving); activities.refresh();
     world.update(t, dt, player.pos);
     clock = (clock + dt * CLOCK_RATE) % 1440;
     sky.update(clock, focus, camPos);
@@ -302,7 +309,7 @@ async function boot() {
   };
 
   // crochet de test / débogage
-  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions, social, combat,
+  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions, social, combat, activities,
     get driving() { return driving; }, get clock() { return clock; }, set clock(v) { clock = v; } };
 
   ui.progress(1, 'Prêt');
