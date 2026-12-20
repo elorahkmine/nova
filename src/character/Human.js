@@ -714,7 +714,7 @@ export class Human {
   /** Position monde d'un os. */
   bonePos(n, out) { const b = this.bones[n]; b.updateWorldMatrix(true, false); return out.setFromMatrixPosition(b.matrixWorld); }
   /** Tend la main (côté 'l' ou 'r') vers un point du monde : épaule et coude sont résolus ensemble (k = dosage de 0 à 1). À appeler après update(). */
-  reach(sd, target, k = 1) {
+  reach(sd, target, k = 1, drop = 0) {
     if (k <= 0.001) return; const ua = this.bones['upperarm_' + sd], la = this.bones['lowerarm_' + sd], h = this.bones['hand_' + sd];
     this.keep('upperarm_' + sd); this.keep('lowerarm_' + sd); ua.updateWorldMatrix(true, true);
     VA.setFromMatrixPosition(ua.matrixWorld); VB.setFromMatrixPosition(la.matrixWorld); VC.setFromMatrixPosition(h.matrixWorld);
@@ -727,6 +727,10 @@ export class Human {
     VX.subVectors(VC, VA).normalize(); VY.subVectors(target, VA).normalize();
     QW.setFromUnitVectors(VX, VY); if (k < 1) QW.slerp(QM.identity(), 1 - k);
     this.turnWorld('upperarm_' + sd, QW);
+    // drop : le coude pivote autour de l'axe épaule → main (la main ne bouge pas) pour retomber vers le bas au lieu de partir sur le côté
+    if (drop > 0) { ua.updateWorldMatrix(false, true); VB.setFromMatrixPosition(la.matrixWorld); VC.setFromMatrixPosition(h.matrixWorld);
+      VT.subVectors(VC, VA).normalize(); VX.subVectors(VB, VA); VY.copy(VT).multiplyScalar(VX.dot(VT)); VX.sub(VY); VY.crossVectors(VT, VX);
+      const th = Math.atan2(-VY.y, -VX.y); this.turnWorld('upperarm_' + sd, QW.setFromAxisAngle(VT, th * drop * k)); }
   }
 
   /** Libère la géométrie propre à ce personnage (les données communes restent partagées). */

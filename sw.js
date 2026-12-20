@@ -1,6 +1,6 @@
 // Service worker de NOVA (portée : ce dossier uniquement).
 // Réseau d'abord pour toujours servir la dernière version ; copie locale si hors ligne.
-const CACHE = 'nova-v0.8.0';
+const CACHE = 'nova-v0.8.1';
 const CORE = ['./', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'vendor/three.module.min.js', 'vendor/addons/postprocessing/EffectComposer.js', 'vendor/addons/postprocessing/RenderPass.js',
   'vendor/addons/postprocessing/ShaderPass.js', 'vendor/addons/postprocessing/UnrealBloomPass.js', 'vendor/addons/postprocessing/OutputPass.js',
