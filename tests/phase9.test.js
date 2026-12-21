@@ -20,7 +20,7 @@ const N0 = { cut: 'aucun', mat: 'coton', color: '#101014' }, P = (cut, mat, colo
 
 (async () => {
   await new Promise((r) => server.listen(0, r));
-  const url = process.env.NOVA_URL || `http://localhost:${server.address().port}/`;
+  const url = (process.env.NOVA_URL || `http://localhost:${server.address().port}/`) + '?zone=cite';
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
 

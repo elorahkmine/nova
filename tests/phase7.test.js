@@ -19,7 +19,7 @@ const GROUND = 0.15, N0 = { cut: 'aucun', mat: 'coton', color: '#101014' };
 
 (async () => {
   await new Promise((r) => server.listen(0, r));
-  const url = process.env.NOVA_URL || `http://localhost:${server.address().port}/`;
+  const url = (process.env.NOVA_URL || `http://localhost:${server.address().port}/`) + '?zone=cite';
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
 
@@ -35,7 +35,7 @@ const GROUND = 0.15, N0 = { cut: 'aucun', mat: 'coton', color: '#101014' };
     const E = (fn, arg) => page.evaluate(fn, arg);
     const shot = async (n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `7-${profile}-${n}.png`) }); };
     const T = (name, cond, extra) => ok(`[${tag}] ${name}`, cond, extra);
-    T('démarrage, version 0.6.1', /^0\.(6\.1|[7-9]\.)/.test(await E(() => NOVA.version)) && await E(() => NOVA.profileName) === profile, await E(() => NOVA.version));
+    T('démarrage, version 0.6.1', /^0\.(6\.1|[7-9]\.|\d\d\.)/.test(await E(() => NOVA.version)) && await E(() => NOVA.profileName) === profile, await E(() => NOVA.version));
 
     // --- outils de mesure, dans la page ---
     await E(() => {

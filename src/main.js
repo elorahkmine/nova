@@ -23,6 +23,7 @@ import { UIManager } from './ui/UIManager.js';
 import { Social } from './social/Social.js';
 import { Combat } from './combat/Combat.js';
 import { Activities } from './world/Activities.js';
+import { Realm } from './realm/Realm.js';
 
 // Assemblage des modules. Aucun module ne dépend de main.js : ils communiquent par leurs
 // interfaces publiques et par le bus d'événements.
@@ -112,6 +113,12 @@ async function boot() {
   combat.load(rec?.combat);
   const activities = new Activities({ scene: gfx.scene, world, player, character: () => character, combat, social, hint: (t, ms) => ui.hint(t, ms), audio, onChange: () => saveSoon() });
   activities.load(rec?.activities); social.wallet = activities;
+  // NOVA EHK : la première région du monde. Les nouvelles parties et les sauvegardes d'avant la refonte y commencent ; l'ancienne ville reste accessible par le portail.
+  const realm = new Realm({ scene: gfx.scene, world, player, character: () => character, combat, rig, hint: (t, ms) => ui.hint(t, ms), audio, shadows: profile.shadows, profile, onChange: () => saveSoon(),
+    onTravel: (toRealm) => { for (const n of npcs.npcs) n.follow = false; social.close(); if (toRealm && (clock < 7 * 60 || clock > 18 * 60)) clock = 9 * 60; activities.refresh(); } });
+  realm.load(rec?.realm);
+  const startInCity = new URLSearchParams(location.search).get('zone') === 'cite';
+  if (!startInCity && !realm.data.seen) { realm.travel(true, true); clock = 9 * 60; setTimeout(() => ui.hint('Bienvenue au Val d\'Aurore. Parlez à la doyenne Maëlle, près du puits. Le portail mène à la Cité oubliée.', 9000), 1500); }
   if (rec?.social && Number.isInteger(rec.social.follow) && npcs.npcs[rec.social.follow]) npcs.npcs[rec.social.follow].follow = true;
   if (rec?.home?.mood) world.home.setMood(rec.home.mood);            // ambiance lumineuse du logement
   // --- apparence, tenues et personnages (chaque personnage = une sauvegarde indépendante) ---
@@ -176,7 +183,7 @@ async function boot() {
     const p = combat.back ? combat.back.pos : driving ? driving.exitSpot() : show.back || player.pos;   // vestiaire ouvert au dressing : on enregistre la place d'origine            // au volant : on enregistre la position à pied équivalente
     return { name: charName, look, outfits, position: { x: p.x, y: p.y, z: p.z }, yaw: player.yaw, camYaw: rig.yaw, cameraMode: rig.mode, clock,
       vehicle: { x: car.pos.x, z: car.pos.z, yaw: car.yaw }, home: { mood: world.home.mood },
-      social: { ...social.data, follow: social.companion ? social.companion.id : null }, combat: combat.data, activities: activities.data };
+      social: { ...social.data, follow: social.companion ? social.companion.id : null }, combat: combat.data, activities: activities.data, realm: realm.data };
   };
   const save = () => saves.save(SLOT, snapshot()).catch((e) => console.warn('[Save]', e));
   setInterval(save, 5000);
@@ -195,7 +202,7 @@ async function boot() {
   });
 
   bus.on('ui:menu', (open) => { input.enabled = !open; audio.click(); if (open) { input.reset(); document.exitPointerLock?.(); } });
-  bus.on('player:respawn', () => { if (combat.active) combat.leave(); if (driving) exitVehicle(); player.teleport(world.spawn); });
+  bus.on('player:respawn', () => { if (combat.active) combat.leave(); if (driving) exitVehicle(); player.teleport(realm.inside ? realm.spawn : world.spawn); });
   bus.on('player:home', () => { if (combat.active) combat.leave(); if (driving) exitVehicle(); if (player.seated) player.rise(); player.teleport(world.home.spawn, Math.PI / 2); rig.yaw = Math.PI / 2; ui.hint('Votre logement : le dressing et le miroir sont le long du mur', 6000); });
   bus.on('settings:profile', async () => { await save(); location.reload(); });
   bus.on('settings:volume', () => audio.applyVolumes());
@@ -251,7 +258,7 @@ async function boot() {
     } else {
       social.still = true;
       player.update(dt, input, rig.yaw, rig.firstPerson);
-      if (player.pos.y < -20) player.teleport(world.spawn);          // filet de sécurité
+      if (player.pos.y < -20) player.teleport(realm.inside ? realm.spawn : world.spawn);          // filet de sécurité
       if (character.stepped) audio.step(indoors(player.pos), player.speed > 4);
       if (player.landed) audio.land();
       rig.update(dt, player, input.consumeLook(), world.colliders);
@@ -262,6 +269,7 @@ async function boot() {
         else if (it?.type === 'seat') { player.sit(it); audio.click(); }
         else if (it?.type === 'vehicle') { social.close(); enterVehicle(it.vehicle); }
         else if (it?.type === 'npc') { if (social.target === it.npc) social.close(); else { social.close(); social.open(it.npc); audio.click(); } }
+        else if (it && realm.use(it)) { social.close(); audio.click(); }
         else if (it && activities.use(it)) social.close();
         else if (it?.type === 'arena') { social.close(); combat.enter(); audio.click(); }
         else if (it?.type === 'dressing') openWardrobe('tenue', it);   // on se change sur place, dans la pièce
@@ -275,9 +283,11 @@ async function boot() {
     npcs.update(dt, player.pos, t);
     social.update(dt, driving);
     if (!activities.dancing) activities.update(dt, input, driving); activities.refresh();
+    realm.update(dt, t, wardrobe.open || !!driving || social.busy);
     world.update(t, dt, player.pos);
     clock = (clock + dt * CLOCK_RATE) % 1440;
     sky.update(clock, focus, camPos);
+    if (realm.inside && !studioHidden) gfx.scene.fog.density *= 0.32;      /* val ouvert : la vue porte loin */
     weather.update(t, camPos, dt, indoor);
     gfx.soft = world.home.inside(camPos);                              // chez soi : halo réduit, les murs clairs ne rayonnent pas
     audio.update(dt, { rain: weather.intensity, indoor: indoor ? 1 : 0, inBar: world.bar.inside(camPos) ? 1 : 0, barDist: camPos.distanceTo(world.bar.door),
@@ -309,7 +319,7 @@ async function boot() {
   };
 
   // crochet de test / débogage
-  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions, social, combat, activities,
+  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions, social, combat, activities, realm,
     get driving() { return driving; }, get clock() { return clock; }, set clock(v) { clock = v; } };
 
   ui.progress(1, 'Prêt');
@@ -326,6 +336,6 @@ boot().catch((e) => {
   console.error(e);
   const box = document.getElementById('error');
   box.hidden = false; document.getElementById('loading').hidden = true;
-  box.textContent = 'NOVA n\'a pas pu démarrer.\n\n' + (e?.message || e) +
+  box.textContent = 'NOVA EHK n\'a pas pu démarrer.\n\n' + (e?.message || e) +
     '\n\nVérifie que ton navigateur est à jour (WebGL 2 requis), puis recharge la page.';
 });

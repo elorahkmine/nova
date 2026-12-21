@@ -1,5 +1,5 @@
 // Réglages joueur + profils graphiques. Persistés dans localStorage (petits, synchrones).
-export const VERSION = '0.9.0';
+export const VERSION = '0.10.0';
 
 // cheap : matériaux simplifiés ; lights : lampadaires éclairants ; npcs : passants simulés.
 export const PROFILES = {

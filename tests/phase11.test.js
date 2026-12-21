@@ -15,7 +15,7 @@ const ok = (name, cond, extra = '') => { console.log((cond ? 'OK   ' : 'ECHEC') 
 
 (async () => {
   await new Promise((r) => server.listen(0, r));
-  const url = process.env.NOVA_URL || `http://localhost:${server.address().port}/`;
+  const url = (process.env.NOVA_URL || `http://localhost:${server.address().port}/`) + '?zone=cite';
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });

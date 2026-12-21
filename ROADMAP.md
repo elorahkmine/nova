@@ -7,6 +7,14 @@ Règles permanentes : personnages exclusivement adultes ; interactions intimes t
 activités criminelles entièrement fictives ; budget 0 € (aucun service ni contenu payant) ; les sauvegardes existantes
 restent lisibles d'une version à l'autre.
 
+## NOVA EHK (à partir de la version 0.10.0)
+
+Le projet devient NOVA EHK, un MMORPG. Le plan complet, l'audit et les limites du multijoueur gratuit sont dans [docs/NOVA-EHK.md](docs/NOVA-EHK.md).
+
+- En jeu en 0.10.0 — le Val d'Aurore : hameau (zone protégée), prairie, bois, ruines d'Aethel, col du Nord scellé ; 14 monstres de trois espèces (gelée, loup sombre, golem gardien) ;
+  combat en monde ouvert avec les compétences du Guerrier ; expérience, niveaux, crédits ; butin à cinq raretés, équipement (arme, armure, bijou), sac, vente ; trois quêtes de la doyenne ; portail vers l'ancienne ville.
+- Pas encore en jeu : multijoueur (phase 2), partenaires, autres classes, donjons, économie entre joueurs, guildes, montures, Items X.
+
 ## En jeu aujourd'hui (version 0.9.0)
 
 - Nouveau en 0.9.0 — activités : livraisons en voiture (borne orange près de la voiture, colonne lumineuse, temps limité, crédits), bar (verre à 15 cr, piste de danse ; le partenaire danse avec vous), crédits communs affichés en haut.

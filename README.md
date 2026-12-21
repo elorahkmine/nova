@@ -1,8 +1,12 @@
-# NOVA — The Living Cyberpunk Universe
+# NOVA EHK
 
-RPG 3D cyberpunk en temps réel, jouable dans le navigateur (mobile d'abord). Projet indépendant.
+MMORPG 3D en cours de construction (fantasy, dark fantasy et science-fiction), jouable dans le navigateur, mobile d'abord. Projet indépendant.
+NOVA EHK est bâti sur la plateforme de NOVA : même dépôt, même moteur, mêmes sauvegardes. L'ancienne ville cyberpunk reste jouable (« la Cité oubliée », par le portail).
 
-- Version : 0.9.0 (activités : livraisons en voiture rémunérées, bar — commander un verre, piste de danse —, crédits affichés ; passants : offrir un verre, danser ensemble ; combat : trois types d'ennemis et un boss, coup lourd à esquiver ; caméra du véhicule vérifiée sous tous les angles) — 0.8.1 : une pose par geste romantique
+- Version : 0.10.0 — première région, le Val d'Aurore : hameau, classe Guerrier, monstres dans le décor, combat en monde ouvert (manuel, automatique, x1/x2/x4), butin à raretés, équipement, quêtes.
+- Plan de transformation en MMORPG : [docs/NOVA-EHK.md](docs/NOVA-EHK.md)
+
+- Version précédente : 0.9.0 (activités : livraisons en voiture rémunérées, bar — commander un verre, piste de danse —, crédits affichés ; passants : offrir un verre, danser ensemble ; combat : trois types d'ennemis et un boss, coup lourd à esquiver ; caméra du véhicule vérifiée sous tous les angles) — 0.8.1 : une pose par geste romantique
 - Ce qui existe et ce qui reste à faire : [ROADMAP.md](ROADMAP.md)
 - Architecture et plan : [ARCHITECTURE.md](ARCHITECTURE.md)
 - Spécification du combat : [docs/COMBAT-SPEC.md](docs/COMBAT-SPEC.md)

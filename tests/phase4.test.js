@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   await new Promise((r) => server.listen(0, r));
-  const url = process.env.NOVA_URL || `http://localhost:${server.address().port}/`;
+  const url = (process.env.NOVA_URL || `http://localhost:${server.address().port}/`) + '?zone=cite';
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
@@ -40,7 +40,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.goto(url); await ready();
   ok('démarrage sans erreur', errors.length === 0, errors.join(' | '));
   let s = await E(() => ({ v: NOVA.version, human: NOVA.player.character.constructor.name, bones: NOVA.player.character.skeleton?.bones.length, pieces: Object.keys(NOVA.player.character.parts || {}) }));
-  ok('version 0.6.x et nouveau corps chargés', /^0\.[6-9]\./.test(s.v) && s.human === 'Human' && s.bones > 40, `${s.human}, ${s.bones} os, pièces : ${s.pieces.join(' ')}`);
+  ok('version 0.6.x et nouveau corps chargés', /^0\.([6-9]|\d\d)\./.test(s.v) && s.human === 'Human' && s.bones > 40, `${s.human}, ${s.bones} os, pièces : ${s.pieces.join(' ')}`);
 
   // --- morphologie féminine ---
   await page.tap('#btn-wardrobe'); await sleep(400); await chip('Féminine'); await sleep(400);

@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   await new Promise((r) => server.listen(0, r));
-  const url = process.env.NOVA_URL || `http://localhost:${server.address().port}/`;
+  const url = (process.env.NOVA_URL || `http://localhost:${server.address().port}/`) + '?zone=cite';
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
@@ -37,7 +37,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.reload(); await ready();
   let s = await E(() => ({ x: NOVA.player.pos.x, z: NOVA.player.pos.z, v: NOVA.version, clock: NOVA.clock }));
   ok('sauvegarde 0.1.0 reprise (position conservée)', Math.hypot(s.x - 3, s.z - 12) < 0.5, `${s.x.toFixed(1)}, ${s.z.toFixed(1)}`);
-  ok('version', /^0\.[3-9]\./.test(s.v), s.v);
+  ok('version', /^0\.([3-9]|\d\d)\./.test(s.v), s.v);
   ok('démarrage sans erreur', errors.length === 0, errors.join(' | '));
 
   // --- quartier ---
