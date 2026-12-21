@@ -3,6 +3,7 @@
 MMORPG 3D en cours de construction (fantasy, dark fantasy et science-fiction), jouable dans le navigateur, mobile d'abord. Projet indépendant.
 NOVA EHK est bâti sur la plateforme de NOVA : même dépôt, même moteur, mêmes sauvegardes. L'ancienne ville cyberpunk reste jouable (« la Cité oubliée », par le portail).
 
+- **Nouvelle direction (décembre 2026) : MMORPG 2D HD isométrique, style anime.** Prototype jouable 0.11.0 dans [`2d/`](2d/) — https://elorahkmine.github.io/nova/2d/ — étude et plan de migration : [docs/NOVA-EHK-2D.md](docs/NOVA-EHK-2D.md). La version 3D 0.10.0 (étiquette `v0.10.0`) reste en ligne à la racine comme point de retour ; plus aucun contenu 3D nouveau n'est prévu.
 - Version : 0.10.0 — première région, le Val d'Aurore : hameau, classe Guerrier, monstres dans le décor, combat en monde ouvert (manuel, automatique, x1/x2/x4), butin à raretés, équipement, quêtes.
 - Plan de transformation en MMORPG : [docs/NOVA-EHK.md](docs/NOVA-EHK.md)
 
