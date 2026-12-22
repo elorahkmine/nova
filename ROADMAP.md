@@ -129,6 +129,6 @@ Les étapes sont traitées une par une, dans cet ordre. Une étape n'est commenc
 - Escarpins : léger pli à la jonction de la pointe et de la tige sur le modèle à talons hauts. Relief de poitrine encore visible sous un haut court sur les fortes poitrines.
 - Cycle 0.7 : seule la phase A (stabilisation) est faite. Relations, activité bien-être, combat PvE, factions, progression : rien en jeu.
 
-## Direction 2D (depuis la 0.11.0)
+## Essai 2D (0.11.0) — abandonné
 
-Le jeu devient un MMORPG 2D HD isométrique. Le plan à jour est dans [docs/NOVA-EHK-2D.md](docs/NOVA-EHK-2D.md) ; ce qui précède décrit la version 3D, gelée à la 0.10.0.
+Le 22 décembre 2026, retour définitif à la 3D. Le prototype 2D reste archivé (`2d/`, branche `archive-2d-0.11.0`). À porter en 3D depuis cet essai : mode semi-automatique, partenaire Lyra (mage, soin), sauvegarde en une seule transaction.

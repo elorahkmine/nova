@@ -1,4 +1,6 @@
-# NOVA EHK — passage au MMORPG 2D HD isométrique
+# NOVA EHK — essai 2D isométrique (ABANDONNÉ le 22 décembre 2026)
+
+> Document d'archive. Le propriétaire a décidé le retour définitif à la 3D : qualité graphique, décors, collisions et immersion insuffisants en 2D. Rien de ce qui suit n'est le plan en vigueur.
 
 Décision du propriétaire (décembre 2026) : la direction 3D est abandonnée. La 0.10.0 (étiquette git `v0.10.0`) reste en ligne à la racine du site et sert de point de retour. Budget : 0 €.
 
