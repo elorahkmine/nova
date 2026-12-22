@@ -124,10 +124,11 @@ export class Realm {
   solid(x0, z0, x1, z1, h = 4) { const c = this.world.solid(C.x + x0, 0, C.z + z0, C.x + x1, h, C.z + z1); c.extra = true; this.cols.push(c); return c; }
   /** Repousse un cercle (monstre, partenaire) hors des obstacles de la région : personne ne traverse un mur, un arbre ou un rocher. */
   push(pos, r) {
-    for (let pass = 0; pass < 4; pass++) for (const c of this.cols) { if (c.off) continue; const b = c.box, qx = Math.max(b.min.x, Math.min(pos.x, b.max.x)), qz = Math.max(b.min.z, Math.min(pos.z, b.max.z)), dx = pos.x - qx, dz = pos.z - qz, d2 = dx * dx + dz * dz;
+    for (let pass = 0; pass < 5; pass++) { if (pass === 4) r = 0.03;      /* dernier passage : entre deux obstacles trop proches pour le cercle, on sort au moins du volume */
+     for (const c of this.cols) { if (c.off) continue; const b = c.box, qx = Math.max(b.min.x, Math.min(pos.x, b.max.x)), qz = Math.max(b.min.z, Math.min(pos.z, b.max.z)), dx = pos.x - qx, dz = pos.z - qz, d2 = dx * dx + dz * dz;
       if (d2 >= r * r) continue;
       if (d2 > 1e-10) { const d = Math.sqrt(d2); pos.x += dx / d * (r - d); pos.z += dz / d * (r - d); }
-      else { const l = pos.x - b.min.x, rr = b.max.x - pos.x, n = pos.z - b.min.z, f = b.max.z - pos.z, m = Math.min(l, rr, n, f); if (m === l) pos.x = b.min.x - r; else if (m === rr) pos.x = b.max.x + r; else if (m === n) pos.z = b.min.z - r; else pos.z = b.max.z + r; } }
+      else { const l = pos.x - b.min.x, rr = b.max.x - pos.x, n = pos.z - b.min.z, f = b.max.z - pos.z, m = Math.min(l, rr, n, f); if (m === l) pos.x = b.min.x - r; else if (m === rr) pos.x = b.max.x + r; else if (m === n) pos.z = b.min.z - r; else pos.z = b.max.z + r; } } }
   }
   /** Vrai si le point (repère de la région) doit rester dégagé : hameau, chemins, tanières des monstres, ruines. */
   onPath(x, z, w = 3.4) { return ZONES.slice(1).some((zn) => { const l = Math.hypot(zn.x, zn.z), t = Math.max(0, Math.min(1, (x * zn.x + z * zn.z) / (l * l))); return Math.hypot(x - zn.x * t, z - zn.z * t) < w; }); }

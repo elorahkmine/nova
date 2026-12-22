@@ -52,8 +52,8 @@ const ok = (name, cond, extra = '') => { console.log((cond ? 'OK   ' : 'ECHEC') 
     p.character = keep; p.teleport(pos0, Math.PI); return { tries, inside, onTop, crossed, bad, n: R.cols.length }; });
   ok(`collisions : ${col.tries} tentatives sur ${col.n} obstacles (maisons, arbres, rochers, puits, piliers, torches, caisses, portail) — aucune traversée`, col.inside === 0 && col.crossed === 0, JSON.stringify(col));
   ok('collisions : impossible de se retrouver debout sur un toit, un arbre, un rocher ou le puits', col.onTop === 0, JSON.stringify(col.bad));
-  const mon = await E(() => { const R = NOVA.realm, bad = []; let n = 0; for (const c of R.cols) { if (c.off) continue; const b = c.box; for (let i = 0; i < 6; i++) { const q = { x: b.min.x + Math.random() * (b.max.x - b.min.x), z: b.min.z + Math.random() * (b.max.z - b.min.z) }; R.push(q, 0.42); n++; if (NOVA.world.blocked({ x: q.x, y: 0, z: q.z })) bad.push(1); } } return { n, bad: bad.length }; });
-  ok('monstres et partenaire : un point placé dans un obstacle en est toujours repoussé', mon.bad === 0 && mon.n > 1000, JSON.stringify(mon));
+  const mon = await E(() => { const R = NOVA.realm, bad = []; let n = 0; for (const c of R.cols) { if (c.off) continue; const b = c.box; for (let i = 0; i < 40; i++) { const q = { x: b.min.x + Math.random() * (b.max.x - b.min.x), z: b.min.z + Math.random() * (b.max.z - b.min.z) }; R.push(q, 0.42); n++; if (NOVA.world.blocked({ x: q.x, y: 0, z: q.z })) bad.push(1); } } return { n, bad: bad.length }; });
+  ok('monstres et partenaire : un point placé dans un obstacle en est toujours repoussé', mon.bad === 0 && mon.n > 9000, JSON.stringify(mon));
 
   // --- 3. Lyra : recrutement par le bouton d'action, suivi, sauvegarde
   await E(() => { NOVA.player.teleport({ x: 1600 - 3.2, y: 0, z: 1600 + 4.6 }, 0); NOVA.rig.yaw = 0; }); await W(() => /Lyra/.test(document.getElementById('btn-act').textContent) && !document.getElementById('btn-act').hidden);
