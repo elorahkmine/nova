@@ -24,6 +24,7 @@ import { Social } from './social/Social.js';
 import { Combat } from './combat/Combat.js';
 import { Activities } from './world/Activities.js';
 import { Realm } from './realm/Realm.js';
+import { Mmo } from './ui/Mmo.js';
 
 // Assemblage des modules. Aucun module ne dépend de main.js : ils communiquent par leurs
 // interfaces publiques et par le bus d'événements.
@@ -114,9 +115,11 @@ async function boot() {
   const activities = new Activities({ scene: gfx.scene, world, player, character: () => character, combat, social, hint: (t, ms) => ui.hint(t, ms), audio, onChange: () => saveSoon() });
   activities.load(rec?.activities); social.wallet = activities;
   // NOVA EHK : la première région du monde. Les nouvelles parties et les sauvegardes d'avant la refonte y commencent ; l'ancienne ville reste accessible par le portail.
-  const realm = new Realm({ scene: gfx.scene, world, player, character: () => character, combat, rig, hint: (t, ms) => ui.hint(t, ms), audio, shadows: profile.shadows, profile, onChange: () => saveSoon(),
+  let mmo = null;
+  const realm = new Realm({ scene: gfx.scene, world, player, character: () => character, combat, rig, hint: (t, ms) => { ui.hint(t, ms); mmo?.log(t); }, audio, shadows: profile.shadows, profile, onChange: () => saveSoon(),
     onTravel: (toRealm) => { for (const n of npcs.npcs) n.follow = false; social.close(); if (toRealm && (clock < 7 * 60 || clock > 18 * 60)) clock = 9 * 60; activities.refresh(); } });
   realm.load(rec?.realm);
+  if (realm.inside && world.blocked(player.pos)) player.teleport(realm.spawn, Math.PI);      /* un obstacle occupe désormais la place enregistrée : retour au hameau */
   const startInCity = new URLSearchParams(location.search).get('zone') === 'cite';
   if (!startInCity && !realm.data.seen) { realm.travel(true, true); clock = 9 * 60; setTimeout(() => ui.hint('Bienvenue au Val d\'Aurore. Parlez à la doyenne Maëlle, près du puits. Le portail mène à la Cité oubliée.', 9000), 1500); }
   if (rec?.social && Number.isInteger(rec.social.follow) && npcs.npcs[rec.social.follow]) npcs.npcs[rec.social.follow].follow = true;
@@ -179,6 +182,8 @@ async function boot() {
   const openWardrobe = (tab, place = null) => { if (combat.active || social.busy) return; if (driving) { ui.hint('Descendez du véhicule pour changer de tenue', 3000); return; } show.place = place; wardrobe.show(tab, !!place); };
   document.getElementById('btn-wardrobe').addEventListener('click', () => (wardrobe.open ? wardrobe.hide() : openWardrobe()));
 
+  mmo = new Mmo({ realm, combat, player, bus, version: VERSION, getName: () => charName, canOpen: () => !wardrobe.open && !driving && !social.busy && !combat.active,
+    onOpen: (open) => { input.enabled = !open; if (open) { input.reset(); document.exitPointerLock?.(); } audio.click(); } });
   const snapshot = () => {
     const p = combat.back ? combat.back.pos : driving ? driving.exitSpot() : show.back || player.pos;   // vestiaire ouvert au dressing : on enregistre la place d'origine            // au volant : on enregistre la position à pied équivalente
     return { name: charName, look, outfits, position: { x: p.x, y: p.y, z: p.z }, yaw: player.yaw, camYaw: rig.yaw, cameraMode: rig.mode, clock,
@@ -283,12 +288,12 @@ async function boot() {
     npcs.update(dt, player.pos, t);
     social.update(dt, driving);
     if (!activities.dancing) activities.update(dt, input, driving); activities.refresh();
-    realm.update(dt, t, wardrobe.open || !!driving || social.busy);
+    realm.night = sky.night || 0; realm.update(dt, t, wardrobe.open || !!driving || social.busy || mmo.open); mmo.update(dt);
+    sky.setRealm(realm.inside); sky.rain = realm.rain; sky.uniforms.uTime.value = t;
     world.update(t, dt, player.pos);
     clock = (clock + dt * CLOCK_RATE) % 1440;
     sky.update(clock, focus, camPos);
-    if (realm.inside && !studioHidden) gfx.scene.fog.density *= 0.32;      /* val ouvert : la vue porte loin */
-    weather.update(t, camPos, dt, indoor);
+    weather.update(t, camPos, dt, indoor, realm.inside ? realm.rain : 1);
     gfx.soft = world.home.inside(camPos);                              // chez soi : halo réduit, les murs clairs ne rayonnent pas
     audio.update(dt, { rain: weather.intensity, indoor: indoor ? 1 : 0, inBar: world.bar.inside(camPos) ? 1 : 0, barDist: camPos.distanceTo(world.bar.door),
       doorOpen: world.barDoor.open, driving: !!driving, speed: driving ? driving.speed : 0, night: sky.night });
@@ -319,7 +324,7 @@ async function boot() {
   };
 
   // crochet de test / débogage
-  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions, social, combat, activities, realm,
+  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions, social, combat, activities, realm, mmo, weather,
     get driving() { return driving; }, get clock() { return clock; }, set clock(v) { clock = v; } };
 
   ui.progress(1, 'Prêt');

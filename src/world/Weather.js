@@ -39,12 +39,12 @@ export class Weather {
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
   }
-  update(t, cameraPos, dt = 0, sheltered = false) {
+  update(t, cameraPos, dt = 0, sheltered = false, k = 1) {
     // l'averse va et vient lentement ; elle s'efface quand la caméra entre dans un intérieur
-    this.intensity = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t / 70));
+    this.intensity = (0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t / 70))) * k;      /* k : météo locale (le val a ses éclaircies) */
     this.cover += ((sheltered ? 1 : 0) - this.cover) * Math.min(1, dt * 5);
     this.uniforms.uIntensity.value = this.intensity * (1 - this.cover);
-    this.mesh.visible = this.cover < 0.98;
+    this.mesh.visible = this.cover < 0.98 && this.intensity > 0.02;
     this.uniforms.uTime.value = t;
     this.uniforms.uCenter.value.copy(cameraPos);
   }

@@ -4,7 +4,8 @@ MMORPG 3D en cours de construction (fantasy, dark fantasy et science-fiction), j
 NOVA EHK est bâti sur la plateforme de NOVA : même dépôt, même moteur, mêmes sauvegardes. L'ancienne ville cyberpunk reste jouable (« la Cité oubliée », par le portail).
 
 - **Direction : MMORPG 3D.** L'essai 2D isométrique (0.11.0, dossier [`2d/`](2d/), branche `archive-2d-0.11.0`) est abandonné et conservé comme archive ; voir [docs/NOVA-EHK-2D.md](docs/NOVA-EHK-2D.md). La base 3D de référence est la 0.10.0 (branche `archive-v0.10.0`).
-- Version : 0.10.0 — première région, le Val d'Aurore : hameau, classe Guerrier, monstres dans le décor, combat en monde ouvert (manuel, automatique, x1/x2/x4), butin à raretés, équipement, quêtes.
+- Version : 0.12.0 — collisions complètes du Val d'Aurore (testées obstacle par obstacle), interface de MMORPG (plaque vie/mana/XP, équipe, minimap, carte, sac, quêtes, journal, menu), Lyra première partenaire de combat, modes manuel / semi-automatique / automatique en x1, x2, x4, ciel et météo propres au val, brume, lucioles d'arcane, îles célestes, tour du Nord.
+- Version précédente : 0.10.0 — première région, le Val d'Aurore : hameau, classe Guerrier, monstres dans le décor, combat en monde ouvert (manuel, automatique, x1/x2/x4), butin à raretés, équipement, quêtes.
 - Plan de transformation en MMORPG : [docs/NOVA-EHK.md](docs/NOVA-EHK.md)
 
 - Version précédente : 0.9.0 (activités : livraisons en voiture rémunérées, bar — commander un verre, piste de danse —, crédits affichés ; passants : offrir un verre, danser ensemble ; combat : trois types d'ennemis et un boss, coup lourd à esquiver ; caméra du véhicule vérifiée sous tous les angles) — 0.8.1 : une pose par geste romantique

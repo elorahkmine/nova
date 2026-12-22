@@ -173,3 +173,65 @@ button.small { width: 34px; height: 34px; font-size: 17px; }
 #hero .it { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(255,255,255,.08); }
 #hero .it > span { width: 52px; color: #9aa0c0; font-size: 11.5px; } #hero .it > div { flex: 1; min-width: 0; } #hero .it b { display: block; } #hero .it small { color: #b8bcd8; }
 #hero .it button { min-height: 32px; padding: 4px 9px; border-radius: 10px; font-size: 12px; }
+
+/* --- NOVA EHK 0.12 : interface de MMORPG --- */
+#mm-plate, #mm-party, #mm-mini, #mm-log { display: none; }
+#hud.realm #mm-plate, #hud.realm #mm-mini { display: flex; } #hud.realm #mm-party:not([hidden]) { display: flex; } #hud.realm #mm-log { display: block; }
+#hud.showcase #mm-plate, #hud.showcase #mm-party, #hud.showcase #mm-mini, #hud.showcase #mm-log, #hud.showcase #mm-bar, #hud.fighting #mm-bar, #hud.fighting #mm-log { display: none !important; }
+#mm-plate { position: absolute; left: max(10px, env(safe-area-inset-left)); top: max(8px, env(safe-area-inset-top)); width: min(34vw, 270px); gap: 8px; align-items: center; padding: 6px 9px; border-radius: 12px;
+  background: linear-gradient(180deg, rgba(14,12,34,.82), rgba(8,7,20,.72)); border: 1px solid rgba(255,233,176,.35); box-shadow: 0 2px 10px rgba(0,0,0,.4); z-index: 3; }
+#mm-plate > div, #mm-party > div { flex: 1; min-width: 0; }
+.av { flex: none; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; color: #1a1408; background: radial-gradient(circle at 35% 30%, #fff1c8, #d8a040); border: 2px solid #ffe9b0; }
+.av.ly { background: radial-gradient(circle at 35% 30%, #f0e4ff, #9a6ae0); border-color: #d8c0ff; color: #1c0f38; }
+#mm-name { display: block; font-size: 12px; font-weight: 700; color: #ffe9b0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 3px; }
+#mm-plate i, #mm-party i { position: relative; display: block; height: 11px; border-radius: 6px; background: rgba(255,255,255,.13); overflow: hidden; margin-bottom: 3px; }
+#mm-plate em, #mm-party em { display: block; height: 100%; transition: width .15s linear; }
+#mm-plate .hp em, #mm-party .hp em { background: linear-gradient(90deg, #2fd470, #a8f04a); } #mm-plate .mp em { background: linear-gradient(90deg, #2a8cff, #3af0ff); }
+#mm-plate .xp { height: 4px; margin: 0; } #mm-plate .xp em { background: #ffd040; }
+#mm-plate u { position: absolute; inset: 0; text-align: center; font-size: 9.5px; line-height: 11px; text-decoration: none; font-weight: 700; text-shadow: 0 1px 2px #000; }
+#mm-party { position: absolute; left: max(10px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 66px); width: min(26vw, 200px); gap: 7px; align-items: center; padding: 4px 8px; border-radius: 10px; background: rgba(10,8,25,.7); border: 1px solid rgba(200,160,255,.4); z-index: 3; }
+#mm-party .av { width: 24px; height: 24px; font-size: 12px; } #mm-party span { display: block; font-size: 10.5px; color: #e0d0ff; margin-bottom: 2px; } #mm-party i { height: 7px; margin: 0; }
+#hud.realm #quest { top: calc(max(8px, env(safe-area-inset-top)) + 104px); max-width: min(36vw, 300px); }
+#mm-mini { position: absolute; right: max(10px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 42px); width: 112px; flex-direction: column; align-items: center; pointer-events: auto; cursor: pointer; z-index: 3; }
+#mm-mini canvas { width: 112px; height: 112px; border-radius: 50%; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+#mm-mini span { margin-top: 2px; font-size: 10.5px; color: #ffe9b0; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+#hud.realm .cb-top { right: calc(max(10px, env(safe-area-inset-right)) + 124px); } #combat.field .cb-me { display: none; }
+#hud.realm .cb-foe { top: max(10px, env(safe-area-inset-top)); width: min(34vw, 320px); }
+#mm-log { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 150px); width: min(40vw, 330px); pointer-events: none; z-index: 1; }
+@media (pointer: fine) { #mm-log { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px); } }
+#mm-log p { margin: 2px 0; padding: 3px 8px; border-radius: 8px; font-size: 11.5px; background: rgba(8,7,20,.55); color: #dfe3f6; animation: mmfade 9s linear forwards; } #mm-log .sys { color: #9adfff; } #mm-log .me { color: #ffe9b0; }
+@keyframes mmfade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+#mm-bar { position: absolute; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 5px; pointer-events: auto; z-index: 3; }
+#mm-bar button { min-width: 52px; height: 38px; padding: 2px 6px; border-radius: 10px; font-size: 11.5px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; border-color: rgba(255,233,176,.4); background: rgba(12,10,30,.78); }
+#mm-bar small { font-size: 8.5px; opacity: .55; font-weight: 400; } #mm-bar .on { background: rgba(255,208,64,.3); box-shadow: 0 0 10px rgba(255,208,64,.6); }
+@media (pointer: coarse) { #mm-bar small { display: none; } #mm-bar button { min-width: 48px; height: 36px; } }
+#hint { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 44px); max-width: 60vw; white-space: normal; text-shadow: 0 1px 3px #000; opacity: .92; }
+#hud.fighting #hint { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 70px); }
+#mm-win { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(760px, 94vw); height: min(470px, calc(100% - 20px)); display: flex; border-radius: 16px; overflow: hidden; pointer-events: auto; z-index: 20;
+  background: linear-gradient(180deg, rgba(16,14,40,.96), rgba(8,7,22,.96)); border: 1px solid rgba(255,233,176,.45); box-shadow: 0 10px 40px rgba(0,0,0,.6); font-size: 13px; }
+#mm-win[hidden] { display: none; }
+#mm-win nav { flex: none; width: 104px; display: flex; flex-direction: column; gap: 4px; padding: 10px 8px; background: rgba(0,0,0,.28); overflow-y: auto; }
+#mm-win nav button { min-height: 36px; border-radius: 9px; font-size: 12.5px; font-weight: 700; border-color: transparent; background: transparent; text-align: left; padding: 0 10px; }
+#mm-win nav .on { background: rgba(255,208,64,.22); border-color: rgba(255,208,64,.55); color: #ffe9b0; }
+#mm-win .body { flex: 1; min-width: 0; overflow-y: auto; padding: 12px 46px 14px 16px; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+#mm-win .x { position: absolute; right: 8px; top: 8px; width: 34px; height: 34px; border-radius: 17px; }
+#mm-win h3 { margin: 0 0 8px; color: #ffe9b0; font-size: 17px; } #mm-win h3 small { font-size: 12px; color: #b8bcd8; font-weight: 400; margin-left: 8px; }
+#mm-win h4 { margin: 12px 0 4px; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: #9aa0c0; } #mm-win p { margin: 4px 0; } #mm-win small { color: #b8bcd8; }
+#mm-win .xp i { display: block; height: 7px; border-radius: 4px; background: rgba(255,255,255,.14); overflow: hidden; } #mm-win .xp em { display: block; height: 100%; background: #ffd040; } #mm-win .xp span { font-size: 11px; color: #b8bcd8; }
+#mm-win .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; } #mm-win .stats span { padding: 6px 8px; border-radius: 9px; background: rgba(255,255,255,.06); font-size: 11px; color: #9aa0c0; } #mm-win .stats b { display: block; font-size: 15px; color: #fff; }
+#mm-win .it { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(255,255,255,.08); }
+#mm-win .it > span { flex: none; width: 58px; color: #9aa0c0; font-size: 11.5px; } #mm-win .it > div { flex: 1; min-width: 0; } #mm-win .it b { display: block; } #mm-win .it small { display: block; }
+#mm-win .it button, #mm-win .say button { min-height: 36px; padding: 4px 11px; border-radius: 10px; font-size: 12px; font-weight: 700; } #mm-win .it.done { opacity: .6; } #mm-win .det { background: rgba(255,208,64,.08); border-radius: 10px; padding: 8px; border: 1px solid rgba(255,208,64,.3); margin-top: 8px; }
+#mm-win kbd { display: inline-block; min-width: 26px; padding: 2px 5px; border-radius: 6px; background: rgba(255,255,255,.12); font: 700 11px system-ui, sans-serif; text-align: center; color: #fff; }
+#mm-win .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; } #mm-win .cell { aspect-ratio: 1; min-height: 40px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; font-size: 9.5px; }
+#mm-win button.cell { border-width: 2px; background: rgba(255,255,255,.09); } #mm-win .cell b { font-size: 14px; } #mm-win .cell.sel { box-shadow: 0 0 0 2px #ffd040; }
+@media (max-width: 700px) { #mm-win .grid { grid-template-columns: repeat(6, 1fr); } }
+#mm-big { display: block; width: min(100%, 360px); height: auto; margin: 0 auto; } #mm-win .legend { text-align: center; font-size: 11px; color: #b8bcd8; } #mm-win .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 9px; }
+#mm-win .card { display: flex; gap: 10px; align-items: flex-start; padding: 9px; border-radius: 12px; background: rgba(255,255,255,.06); margin-bottom: 7px; } #mm-win .card small { display: block; margin-top: 2px; } #mm-win .card.off { opacity: .6; }
+#mm-win .sub { display: flex; gap: 6px; margin-bottom: 8px; } #mm-win .sub button { min-height: 34px; padding: 0 12px; border-radius: 17px; font-size: 12px; } #mm-win .sub .on { background: rgba(58,240,255,.3); }
+#mm-chat { height: 150px; overflow-y: auto; padding: 6px 8px; border-radius: 10px; background: rgba(0,0,0,.35); font-size: 12px; touch-action: pan-y; } #mm-chat p { margin: 2px 0; } #mm-chat time { color: #6f7498; font-size: 10.5px; } #mm-chat .sys { color: #9adfff; } #mm-chat .me { color: #ffe9b0; }
+#mm-win .say { display: flex; gap: 6px; margin: 8px 0 4px; } #mm-say { flex: 1; min-width: 0; min-height: 36px; border-radius: 10px; border: 1px solid rgba(58,240,255,.4); background: rgba(0,0,0,.4); color: #fff; padding: 0 10px; font: inherit; }
+#mm-win .menu { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; } #mm-win .menu button { min-height: 46px; border-radius: 12px; font-size: 13.5px; font-weight: 700; } #mm-win .menu button:first-child { grid-column: span 2; background: rgba(255,208,64,.25); border-color: rgba(255,208,64,.6); }
+.cb-top #cb-semi.on { background: rgba(255,208,64,.4); box-shadow: 0 0 12px #ffd040; }
+@media (pointer: coarse) { #hud.realm #mm-log { display: none; } }
+#mm-big { max-height: min(380px, calc(100vh - 150px)); width: auto; max-width: 100%; }

@@ -85,14 +85,14 @@ const ok = (name, cond, extra = '') => { console.log((cond ? 'OK   ' : 'ECHEC') 
 
   // --- 5. fiche du héros : équiper, vendre
   await E(() => document.getElementById('btn-hero').click()); await page.waitForTimeout(200); await shot('heros');
-  const h = await E(() => ({ open: !document.getElementById('hero').hidden, txt: document.getElementById('hero').textContent }));
-  ok('fiche du héros : classe, niveau, équipement, sac, quête', h.open && /Guerrier · niveau/.test(h.txt) && /Équipement/.test(h.txt) && /Sac \(1\/24\)/.test(h.txt) && /Rare/.test(h.txt), h.txt.slice(0, 80));
-  await E(() => document.querySelector('#hero [data-do="equip"]').click()); const e1 = await E(() => ({ eq: NOVA.realm.data.eq.arme.rar, inv: NOVA.realm.data.inv[0].rar }));
+  const h = await E(() => { const w = document.getElementById('mm-win'), a = w.textContent; NOVA.mmo.toggle('bag'); return { open: !w.hidden, txt: a + w.textContent }; });
+  ok('fiche du héros : classe, niveau, équipement, sac, quête', h.open && /Guerrier niveau/.test(h.txt) && /Équipement/.test(h.txt) && /Sac · 1\/24/.test(h.txt) && /Rare/.test(h.txt), h.txt.slice(0, 80));
+  await E(() => { document.querySelector('#mm-win [data-do="pick"]').click(); document.querySelector('#mm-win [data-do="equip"]').click(); }); const e1 = await E(() => ({ eq: NOVA.realm.data.eq.arme.rar, inv: NOVA.realm.data.inv[0].rar }));
   ok('équiper un objet du sac échange les deux objets', e1.eq === 0 && e1.inv === 1, JSON.stringify(e1));
-  await E(() => document.querySelector('#hero [data-do="equip"]').click()); const cr0 = await E(() => NOVA.combat.data.credits);
-  await E(() => document.querySelector('#hero [data-do="sell"]').click()); const s1 = await E(() => ({ cr: NOVA.combat.data.credits, inv: NOVA.realm.data.inv.length, eq: NOVA.realm.data.eq.arme.rar }));
+  await E(() => { document.querySelector('#mm-win [data-do="pick"]').click(); document.querySelector('#mm-win [data-do="equip"]').click(); }); const cr0 = await E(() => NOVA.combat.data.credits);
+  await E(() => { document.querySelector('#mm-win [data-do="pick"]').click(); document.querySelector('#mm-win [data-do="sell"]').click(); }); const s1 = await E(() => ({ cr: NOVA.combat.data.credits, inv: NOVA.realm.data.inv.length, eq: NOVA.realm.data.eq.arme.rar }));
   ok('vendre un objet rapporte des crédits', s1.cr > cr0 && s1.inv === 0 && s1.eq === 1, JSON.stringify(s1));
-  await E(() => document.querySelector('#hero [data-do="close"]').click());
+  await E(() => document.querySelector('#mm-win [data-do="close"]').click());
 
   // --- 6. fuite, puis défaite face aux loups
   const keepAuto = await E(() => { const c = NOVA.combat, k = c.auto && c.speed === 4; c.auto = false; c.speed = 1; NOVA.realm.data.quest.on = true; return k; });

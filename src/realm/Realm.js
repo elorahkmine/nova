@@ -7,19 +7,20 @@ import { randomLook } from '../character/Wardrobe.js';
 // le combat en monde ouvert (moteur de Combat.js), le butin à raretés, l'équipement, et une première chaîne de quêtes.
 // La région est posée loin de l'ancienne ville : celle-ci reste intacte et accessible par le portail (« la Cité oubliée »).
 export const C = new THREE.Vector3(1600, 0, 1600);
-const R_PLAY = 128, SAFE = 24;
+export const R_PLAY = 128;
+const SAFE = 24;
 export const RARITY = [{ name: 'Commun', color: '#c8ccd4', k: 1 }, { name: 'Rare', color: '#4aa8ff', k: 1.6 }, { name: 'Épique', color: '#b56bff', k: 2.4 },
   { name: 'Légendaire', color: '#ffb020', k: 3.6 }, { name: 'Mythique', color: '#ff4a6a', k: 5.5 }];
 const SLOT_NAMES = { arme: ['Épée', 'Lame', 'Glaive', 'Hache'], armure: ['Plastron', 'Cuirasse', 'Haubert'], bijou: ['Anneau', 'Amulette', 'Talisman'] };
 const SUFFIX = ['du voyageur', 'de l\'aube', 'des ruines', 'du loup', 'd\'Aethel', 'du dragon endormi', 'des brumes'];
-const SLOT_LABEL = { arme: 'Arme', armure: 'Armure', bijou: 'Bijou' };
+export const SLOT_LABEL = { arme: 'Arme', armure: 'Armure', bijou: 'Bijou' };
 export const CLASS = { id: 'guerrier', name: 'Guerrier', labels: { light: 'Frappe', heavy: 'Fendoir', dodge: 'Roulade', parry: 'Garde', wave: 'Tourbillon', heal: 'Souffle' } };
 const TYPES = {
   slime: { name: 'Gelée des prés', hp: 0.55, dmg: 0.6, speed: 0.7, wind: 0.55, wait: [1.6, 1.2], reach: 1.3, xp: 22, gold: [4, 9], aggro: 6.5 },
   wolf: { name: 'Loup sombre', hp: 0.85, dmg: 0.95, speed: 1.45, wind: 0.34, wait: [0.9, 0.7], reach: 1.55, xp: 35, gold: [8, 16], aggro: 8 },
   golem: { name: 'Golem d\'Aethel', hp: 3.2, dmg: 1.5, speed: 0.7, wind: 0.9, wait: [1.8, 1], reach: 2.4, heavy: true, boss: true, xp: 90, gold: [80, 120], aggro: 10 },
 };
-const ZONES = [
+export const ZONES = [
   { id: 'hameau', name: 'Hameau d\'Aurore', sub: 'Zone protégée', x: 0, z: 0, r: SAFE },
   { id: 'prairie', name: 'Prairie des gelées', sub: 'Monstres de niveau 1 à 2', x: 0, z: 62, r: 30 },
   { id: 'bois', name: 'Bois sombre', sub: 'Monstres de niveau 3 à 4', x: -72, z: -8, r: 32 },
@@ -28,7 +29,7 @@ const ZONES = [
 ];
 const PACKS = [['slime', 1, 0, 48, 1], ['slime', 1, -16, 64, 2], ['slime', 2, 16, 70, 2], ['slime', 2, -4, 84, 3],
   ['wolf', 3, -58, -2, 1], ['wolf', 3, -76, 10, 2], ['wolf', 4, -84, -20, 2], ['golem', 6, 80, -20, 1]];
-const QUESTS = [
+export const QUESTS = [
   { type: 'slime', n: 3, zone: 1, text: 'Chasser 3 gelées dans la prairie, au sud du hameau', ask: 'Les gelées dévorent nos récoltes. Chassez-en trois dans la prairie, au sud.', xp: 100, gold: 40, item: ['arme', 1] },
   { type: 'wolf', n: 3, zone: 2, text: 'Abattre 3 loups sombres dans le bois, à l\'ouest', ask: 'Des loups sombres rôdent dans le bois, à l\'ouest. Abattez-en trois.', xp: 250, gold: 90, item: ['armure', 1] },
   { type: 'golem', n: 1, zone: 3, text: 'Vaincre le Golem d\'Aethel dans les ruines, à l\'est', ask: 'Une machine ancienne s\'est réveillée dans les ruines d\'Aethel, à l\'est. Elle ne se pare pas : esquivez ses coups lourds.', xp: 600, gold: 300, item: ['bijou', 2] },
@@ -81,11 +82,11 @@ class Monster {
 export class Realm {
   constructor({ scene, world, player, character, combat, rig, hint, audio, shadows, profile, onChange, onTravel }) {
     Object.assign(this, { scene, world, player, character, combat, rig, hint, audio, shadows, profile, onChange: onChange || (() => {}), onTravel: onTravel || (() => {}) });
-    this.data = { seen: false, cls: CLASS.id, inv: [], eq: { arme: null, armure: null, bijou: null }, quest: { i: 0, n: 0, on: false }, kills: 0, golem: false };
-    this.rng = Math.random; this.grace = 0; this.zone = null; this.busy = false; this.animated = [];
+    this.data = { seen: false, cls: CLASS.id, inv: [], eq: { arme: null, armure: null, bijou: null }, quest: { i: 0, n: 0, on: false }, kills: 0, golem: false, lyra: false };
+    this.rng = Math.random; this.grace = 0; this.zone = null; this.busy = false; this.animated = []; this.cols = []; this.houses = []; this.night = 0; this.rain = 0; this.wet = false; this.wT = 140; this.onUi = null;
     this.spawn = new THREE.Vector3(C.x + 1.5, 0, C.z + 7); this.cityGate = null;
     this.g = new THREE.Group(); this.g.position.copy(C); scene.add(this.g);
-    this.terrain(); this.village(); this.scenery(); this.monstersInit(); this.cityPortal(); this.buildSword(); this.buildUi();
+    this.terrain(); this.village(); this.scenery(); this.ambiance(); this.monstersInit(); this.cityPortal(); this.buildSword(); this.buildLyra(); this.buildUi();
     combat.ext = () => this.bonus();
     if (!this.data.eq.arme) this.data.eq.arme = this.makeItem(1, 0, 'arme', 'Épée d\'apprenti');
   }
@@ -93,10 +94,11 @@ export class Realm {
   // ---------- données ----------
   load(d) {
     if (!d || typeof d !== 'object') return; const D = this.data, it = (o) => (o && typeof o === 'object' && SLOT_NAMES[o.slot] && Number.isFinite(o.power) && RARITY[o.rar] ? { slot: o.slot, name: String(o.name).slice(0, 60), rar: o.rar, power: Math.max(1, Math.round(o.power)), lvl: Math.max(1, Math.floor(o.lvl) || 1) } : null);
-    D.seen = !!d.seen; D.kills = Math.max(0, Math.floor(d.kills) || 0); D.golem = !!d.golem;
+    D.seen = !!d.seen; D.lyra = !!d.lyra; D.kills = Math.max(0, Math.floor(d.kills) || 0); D.golem = !!d.golem;
     if (Array.isArray(d.inv)) D.inv = d.inv.map(it).filter(Boolean).slice(0, 24);
     if (d.eq && typeof d.eq === 'object') for (const s in D.eq) { const v = it(d.eq[s]); if (v && v.slot === s) D.eq[s] = v; }
     if (d.quest && typeof d.quest === 'object') D.quest = { i: Math.min(QUESTS.length, Math.max(0, Math.floor(d.quest.i) || 0)), n: Math.max(0, Math.floor(d.quest.n) || 0), on: !!d.quest.on };
+    if (D.lyra) this.lyraJoin(true);
     this.refresh();
   }
   bonus() { const e = this.data.eq; return { dmg: e.arme ? e.arme.power / 100 : 0, hp: e.armure ? e.armure.power * 4 : 0, en: e.bijou ? e.bijou.power / 100 : 0 }; }
@@ -119,7 +121,17 @@ export class Realm {
   get inside() { const p = this.player.pos; return Math.hypot(p.x - C.x, p.z - C.z) < 400; }
 
   // ---------- décor ----------
-  solid(x0, z0, x1, z1, h = 4) { const c = this.world.solid(C.x + x0, 0, C.z + z0, C.x + x1, h, C.z + z1); c.extra = true; return c; }
+  solid(x0, z0, x1, z1, h = 4) { const c = this.world.solid(C.x + x0, 0, C.z + z0, C.x + x1, h, C.z + z1); c.extra = true; this.cols.push(c); return c; }
+  /** Repousse un cercle (monstre, partenaire) hors des obstacles de la région : personne ne traverse un mur, un arbre ou un rocher. */
+  push(pos, r) {
+    for (let pass = 0; pass < 4; pass++) for (const c of this.cols) { if (c.off) continue; const b = c.box, qx = Math.max(b.min.x, Math.min(pos.x, b.max.x)), qz = Math.max(b.min.z, Math.min(pos.z, b.max.z)), dx = pos.x - qx, dz = pos.z - qz, d2 = dx * dx + dz * dz;
+      if (d2 >= r * r) continue;
+      if (d2 > 1e-10) { const d = Math.sqrt(d2); pos.x += dx / d * (r - d); pos.z += dz / d * (r - d); }
+      else { const l = pos.x - b.min.x, rr = b.max.x - pos.x, n = pos.z - b.min.z, f = b.max.z - pos.z, m = Math.min(l, rr, n, f); if (m === l) pos.x = b.min.x - r; else if (m === rr) pos.x = b.max.x + r; else if (m === n) pos.z = b.min.z - r; else pos.z = b.max.z + r; } }
+  }
+  /** Vrai si le point (repère de la région) doit rester dégagé : hameau, chemins, tanières des monstres, ruines. */
+  onPath(x, z, w = 3.4) { return ZONES.slice(1).some((zn) => { const l = Math.hypot(zn.x, zn.z), t = Math.max(0, Math.min(1, (x * zn.x + z * zn.z) / (l * l))); return Math.hypot(x - zn.x * t, z - zn.z * t) < w; }); }
+  clearAt(x, z) { return Math.hypot(x, z) < SAFE + 3 || this.onPath(x, z) || PACKS.some((p) => Math.hypot(x - p[2], z - p[3]) < 5) || Math.hypot(x - 76, z + 18) < 20; }
   terrain() {
     const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'), r = lcg(7);
     x.fillStyle = '#4f8a3c'; x.fillRect(0, 0, 256, 256);
@@ -141,23 +153,28 @@ export class Realm {
     g.add(box(w, 3, d, wall, 0, 1.5, 0)); const rf = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) * 0.62, 2.6, 4), roof); rf.position.y = 4.3; rf.rotation.y = Math.PI / 4; rf.scale.set(1, 1, d / w + 0.12); g.add(rf);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.22, 3, 0.22, beam, sx * w / 2, 1.5, sz * d / 2));
     g.add(box(w + 0.1, 0.2, d + 0.1, beam, 0, 3, 0), box(1, 2, 0.12, beam, 0, 1, d / 2 + 0.02));
-    const lit = new THREE.MeshStandardMaterial({ color: 0x40382a, emissive: 0xffb050, emissiveIntensity: 0.7 }); for (const sx of [-1, 1]) g.add(box(0.8, 0.8, 0.1, lit, sx * w * 0.3, 1.8, d / 2 + 0.02));
+    const lit = this.winMat || (this.winMat = new THREE.MeshStandardMaterial({ color: 0x40382a, emissive: 0xffb050, emissiveIntensity: 0.7 })); for (const sx of [-1, 1]) g.add(box(0.8, 0.8, 0.1, lit, sx * w * 0.3, 1.8, d / 2 + 0.02), box(0.9, 0.08, 0.14, beam, sx * w * 0.3, 1.36, d / 2 + 0.04));
+    const base = std(0x7d7f86, { flatShading: true }); g.add(box(w + 0.16, 0.5, d + 0.16, base, 0, 0.25, 0), box(0.7, 1.6, 0.7, base, w * 0.28, 4.4, -d * 0.18));
     if (this.shadows) g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); this.g.add(g);
-    const sw = Math.abs(Math.sin(ry)) > 0.5; const hw = (sw ? d : w) / 2, hd = (sw ? w : d) / 2; this.solid(x - hw, z - hd, x + hw, z + hd, 4);
+    const sw = Math.abs(Math.sin(ry)) > 0.5; const hw = (sw ? d : w) / 2, hd = (sw ? w : d) / 2; this.solid(x - hw - 0.08, z - hd - 0.08, x + hw + 0.08, z + hd + 0.08, 7); this.houses.push({ x, z, hw, hd });
   }
   village() {
     for (const [x, z, ry, w, d, t] of [[-15, -8, Math.PI / 2, 6, 5], [-14, 6, Math.PI / 2, 5, 5, 0xcfc0b0], [15, -9, -Math.PI / 2, 7, 5, 0xe0d2b4], [15, 6, -Math.PI / 2, 5, 5], [-5, -17, 0, 6, 5, 0xd0c4a0], [7, -17, 0, 6, 5]]) this.house(x, z, ry, w, d, t);
     // puits au centre de la place
     const stone = std(0x8a8e96, { flatShading: true }), wood = std(0x5a3d26);
     const well = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.9, 12, 1, true), stone); well.position.y = 0.45; well.material.side = THREE.DoubleSide; const water = new THREE.Mesh(new THREE.CircleGeometry(1.05, 16), new THREE.MeshStandardMaterial({ color: 0x2a5a7a, roughness: 0.1 })); water.rotation.x = -Math.PI / 2; water.position.y = 0.6;
-    this.g.add(well, water, box(0.14, 2.3, 0.14, wood, -1.05, 1.15, 0), box(0.14, 2.3, 0.14, wood, 1.05, 1.15, 0), box(2.5, 0.14, 0.9, wood, 0, 2.35, 0)); this.solid(-1.2, -1.2, 1.2, 1.2, 1);
+    this.g.add(well, water, box(0.14, 2.3, 0.14, wood, -1.05, 1.15, 0), box(0.14, 2.3, 0.14, wood, 1.05, 1.15, 0), box(2.5, 0.14, 0.9, wood, 0, 2.35, 0)); this.solid(-1.25, -1.25, 1.25, 1.25, 3);
     // portail vers la Cité oubliée (l'ancienne ville de NOVA)
-    this.portalPos = new THREE.Vector3(C.x - 6, 0, C.z + 9); this.portal(this.g, -6, 9, Math.PI * 0.25, 1);
+    this.portalPos = new THREE.Vector3(C.x - 6, 0, C.z + 9); this.portal(this.g, -6, 9, Math.PI * 0.25, 1); for (const k of [-1, 1]) this.solid(-6 + k * 1.2 - 0.32, 9 - k * 1.2 - 0.32, -6 + k * 1.2 + 0.32, 9 - k * 1.2 + 0.32, 4);
     this.world.interactables.push({ type: 'realm', kind: 'portal', pos: this.portalPos.clone().setY(0.2), radius: 2.6, label: 'Portail · la Cité oubliée' });
     // torches
     const n = Math.min(4, this.profile?.lights ?? 2);
-    for (const [i, [x, z]] of [[4.5, 4.5], [-4.5, -4.5], [-4.5, 4.5], [4.5, -4.5]].entries()) { this.g.add(box(0.12, 1.9, 0.12, wood, x, 0.95, z)); const f = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffa040 })); f.position.set(x, 2.02, z); this.g.add(f);
-      if (i < n) { const l = new THREE.PointLight(0xff9a40, 14, 16, 1.8); l.position.set(x, 2.3, z); this.g.add(l); } }
+    for (const [i, [x, z]] of [[4.5, 4.5], [-4.5, -4.5], [-4.5, 4.5], [4.5, -4.5]].entries()) { this.g.add(box(0.12, 1.9, 0.12, wood, x, 0.95, z)); const f = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffa040 })); f.position.set(x, 2.02, z); this.g.add(f); this.solid(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 2.2);
+      if (i < n) { const l = new THREE.PointLight(0xff9a40, 14, 16, 1.8); l.position.set(x, 2.3, z); this.g.add(l); this.animated.push((t) => { l.intensity = (6 + this.night * 16) * (0.85 + 0.15 * Math.sin(t * 9 + i * 2) * Math.sin(t * 5.3 + i)); f.scale.setScalar(0.9 + 0.2 * Math.sin(t * 11 + i)); }); } }
+    // caisses et tonneaux au pied des maisons, bannières du hameau
+    const crate = std(0x8a6a44), barrel = std(0x6a4a30), cloth = std(0x2a5ab0, { side: THREE.DoubleSide });
+    for (const [x, z, k] of [[-10.6, -11, 0], [-10.4, -9.8, 1], [10.6, -6, 1], [10.8, 9.4, 0], [-1, -13.4, 1], [11.2, -13.2, 0], [-9.8, 9.6, 1]]) { const m = k ? new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1, 10), barrel) : box(0.9, 0.9, 0.9, crate); m.position.set(x, k ? 0.5 : 0.45, z); if (this.shadows) m.castShadow = true; this.g.add(m); this.solid(x - 0.46, z - 0.46, x + 0.46, z + 0.46, 3); }
+    for (const [x, z] of [[-7.5, 15.5], [7.5, 15.5]]) { const fl = box(0.9, 1.5, 0.03, cloth, x + 0.5, 3.4, z); this.g.add(box(0.12, 4.4, 0.12, wood, x, 2.2, z), fl); this.solid(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 4.4); this.animated.push((t) => { fl.rotation.y = Math.sin(t * 1.6 + x) * 0.25; }); }
     // la doyenne du hameau : quêtes
     const look = HumanAssets.ready ? randomLook(lcg(1234), 'f') : undefined; if (look) { look.outfit = { id: 'female_elegant01', color: '#b8a888' }; look.footwear = { id: 'flats', color: '#ffffff' }; look.hairColor = '#c8c8d0'; }
     const c = this.elder = makeCharacter(this.scene, look, { shadows: this.shadows, detail: false }); this.elderPos = new THREE.Vector3(C.x + 3.2, 0, C.z + 2.2); c.root.position.copy(this.elderPos); c.root.rotation.y = Math.PI + 0.5;
@@ -186,10 +203,10 @@ export class Realm {
   }
   scenery() {
     const r = lcg(99), trees = [], pines = [], rocks = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-    const clear = (x, z) => Math.hypot(x, z) < SAFE + 3 || ZONES.slice(1).some((zn) => { const l = Math.hypot(zn.x, zn.z), t = Math.max(0, Math.min(1, (x * zn.x + z * zn.z) / (l * l))); return Math.hypot(x - zn.x * t, z - zn.z * t) < 3.4; }) || PACKS.some((p) => Math.hypot(x - p[2], z - p[3]) < 5) || Math.hypot(x - 76, z + 18) < 20;
+    const clear = (x, z) => this.clearAt(x, z);
     for (let i = 0; i < 900 && trees.length + pines.length < 330; i++) { const a = r() * Math.PI * 2, d = 20 + Math.sqrt(r()) * 150, x = Math.sin(a) * d, z = Math.cos(a) * d; if (clear(x, z)) continue;
       const wood = Math.hypot(x + 72, z + 8) < 46, prairie = Math.hypot(x, z - 62) < 34; if (prairie && r() < 0.85) continue; if (!wood && d < R_PLAY && r() < 0.45) continue;
-      (z < -45 ? pines : trees).push([x, z, 0.8 + r() * 0.7, r() * 6]); if (d < R_PLAY + 4) this.solid(x - 0.28, z - 0.28, x + 0.28, z + 0.28, 3); }
+      const sc = 0.8 + r() * 0.7; (z < -45 ? pines : trees).push([x, z, sc, r() * 6]); if (d < R_PLAY + 4) { const tr = 0.3 * sc + 0.04; this.solid(x - tr, z - tr, x + tr, z + tr, 8); } }
     const inst = (geo, mat, list, f) => { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((e, i) => { f(e); m.setMatrixAt(i, M); }); m.castShadow = !!this.shadows; m.receiveShadow = !!this.shadows; m.frustumCulled = false; this.g.add(m); };
     const trunk = std(0x4f3824), leaf = std(0x2f6a2c, { flatShading: true }), leaf2 = std(0x3f8236, { flatShading: true }), pine = std(0x1f4a30, { flatShading: true });
     const at = (x, y, z, s, ry, sy = s) => M.compose(V.set(x, y, z), Q.setFromAxisAngle(Y, ry), S.set(s, sy, s));
@@ -199,14 +216,14 @@ export class Realm {
     inst(new THREE.ConeGeometry(1.5, 3.2, 7), pine, pines, ([x, z, s, ry]) => at(x, 3.0 * s, z, s, ry));
     inst(new THREE.ConeGeometry(1.05, 2.4, 7), pine, pines, ([x, z, s, ry]) => at(x, 4.7 * s, z, s, ry));
     for (let i = 0; i < 70; i++) { const a = r() * Math.PI * 2, d = 26 + r() * 110, x = Math.sin(a) * d, z = Math.cos(a) * d; if (!clear(x, z)) rocks.push([x, z, 0.4 + r() * 1.1, r() * 6]); }
-    inst(new THREE.DodecahedronGeometry(1, 0), std(0x7c8088, { flatShading: true }), rocks, ([x, z, s, ry]) => at(x, s * 0.35, z, s, ry, s * 0.7)); for (const [x, z, s] of rocks) if (s > 0.75) this.solid(x - s * 0.7, z - s * 0.7, x + s * 0.7, z + s * 0.7, s * 0.8);
+    inst(new THREE.DodecahedronGeometry(1, 0), std(0x7c8088, { flatShading: true }), rocks, ([x, z, s, ry]) => at(x, s * 0.35, z, s, ry, s * 0.7)); for (const [x, z, s] of rocks) this.solid(x - s * 0.8, z - s * 0.8, x + s * 0.8, z + s * 0.8, 4);      /* tous les rochers sont solides, petits compris */
     // fleurs de la prairie
     const fl = []; for (let i = 0; i < 260; i++) fl.push([(r() - 0.5) * 60, 62 + (r() - 0.5) * 56, 0.5 + r() * 0.6, r() * 6]);
     for (const [col, k] of [[0xffe060, 0], [0xff80c0, 1], [0xf4f4ff, 2]]) inst(new THREE.ConeGeometry(0.16, 0.34, 5), new THREE.MeshBasicMaterial({ color: col }), fl.filter((_, i) => i % 3 === k), ([x, z, s, ry]) => at(x, 0.17 * s, z, s, ry));
     // ruines technologiques d'Aethel : piliers de métal ancien, veines d'énergie encore actives
     const metal = std(0x66707e, { metalness: 0.35, roughness: 0.6 }), vein = new THREE.MeshBasicMaterial({ color: 0x3af0ff }), rz = ZONES[3];
     for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2, d = 15 + (i % 3) * 2.5, x = rz.x + Math.sin(a) * d, z = rz.z + Math.cos(a) * d, h = 3 + ((i * 7) % 5) * 1.3, tilt = (i % 4 === 0) ? 0.22 : 0;
-      const p = box(1.5, h, 1.5, metal, x, h / 2, z); p.rotation.z = tilt; const v = box(0.1, h * 0.8, 1.54, vein, x, h / 2, z); v.rotation.z = tilt; if (this.shadows) p.castShadow = true; this.g.add(p, v); this.solid(x - 0.8, z - 0.8, x + 0.8, z + 0.8, h); }
+      const p = box(1.5, h, 1.5, metal, x, h / 2, z); p.rotation.z = tilt; const v = box(0.1, h * 0.8, 1.54, vein, x, h / 2, z); v.rotation.z = tilt; if (this.shadows) p.castShadow = true; this.g.add(p, v); this.solid(x - 0.8 - (tilt ? 0.35 : 0), z - 0.8, x + 0.8 + (tilt ? 0.35 : 0), z + 0.8, 9); }
     const dais = new THREE.Mesh(new THREE.CylinderGeometry(9, 9.6, 0.24, 28), metal); dais.position.set(rz.x, 0.02, rz.z); dais.receiveShadow = !!this.shadows; const ring = new THREE.Mesh(new THREE.RingGeometry(6.6, 6.9, 48), vein); ring.rotation.x = -Math.PI / 2; ring.position.set(rz.x, 0.16, rz.z); this.g.add(dais, ring);
     this.animated.push((t) => { vein.color.setHSL(0.52, 1, 0.5 + Math.sin(t * 1.7) * 0.12); });
   }
@@ -221,17 +238,18 @@ export class Realm {
   resetMonster(m) { Object.assign(m, { hp: m.max, wait: 0, wind: 0, stun: 0, dead: 0, guard: 0, heavy: false, cur: 0, goal: null }); m.c.revive(); }
   wander(m, dt) {
     if (m.respawn > 0) { m.respawn -= dt; if (m.respawn <= 0) { m.pos.copy(m.home); this.resetMonster(m); } return; }
-    let speed = 0; if (m.goal) { const dx = m.goal.x - m.pos.x, dz = m.goal.z - m.pos.z, d = Math.hypot(dx, dz); if (d < 0.3) { m.goal = null; m.idle = 1.5 + this.rng() * 4; } else { speed = (m.far ? 3 : 1.1) * m.F.speed; m.pos.x += dx / d * speed * dt; m.pos.z += dz / d * speed * dt; let da = Math.atan2(-dx, -dz) - m.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); m.yaw += da * Math.min(1, dt * 5); } }
-    else { m.idle -= dt; m.far = m.pos.distanceTo(m.home) > 7; if (m.idle <= 0 || m.far) { const a = this.rng() * 6.28, d = m.far ? 0 : this.rng() * (m.type === 'golem' ? 1.5 : 5); m.goal = { x: m.home.x + Math.sin(a) * d, z: m.home.z + Math.cos(a) * d }; } }
+    let speed = 0; if (m.goal) { const dx = m.goal.x - m.pos.x, dz = m.goal.z - m.pos.z, d = Math.hypot(dx, dz); if (d < 0.3) { m.goal = null; m.idle = 1.5 + this.rng() * 4; } else { speed = (m.far ? 3 : 1.1) * m.F.speed; m.pos.x += dx / d * speed * dt; m.pos.z += dz / d * speed * dt; this.push(m.pos, m.type === 'golem' ? 0.95 : 0.42); m.goalT = (m.goalT || 0) + dt; if (m.goalT > 7) { m.goal = null; m.goalT = 0; m.idle = 1; return; } let da = Math.atan2(-dx, -dz) - m.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); m.yaw += da * Math.min(1, dt * 5); } }
+    else { m.idle -= dt; m.far = m.pos.distanceTo(m.home) > 7; if (m.idle <= 0 || m.far) { const a = this.rng() * 6.28, d = m.far ? 0 : this.rng() * (m.type === 'golem' ? 1.5 : 5); m.goal = { x: m.home.x + Math.sin(a) * d, z: m.home.z + Math.cos(a) * d }; m.goalT = 0; } }
     m.cur += (speed - m.cur) * Math.min(1, dt * 6); m.c.root.position.copy(m.pos); m.c.root.rotation.y = m.yaw; m.c.update(dt, { speed: m.cur });
   }
   engage(m) {
     const p = this.player, foes = this.monsters.filter((o) => o.pack === m.pack && o.respawn <= 0 && o.hp > 0);
     foes.forEach((f, i) => { Object.assign(f, { wait: 0.9 + i * 0.7, wind: 0, stun: 0, dead: 0, guard: 0, heavy: false, goal: null }); });
     const center = V.copy(p.pos).add(m.pos).multiplyScalar(0.5).setY(0).clone();
-    if (!this.combat.engage({ center, radius: 15, foes, labels: CLASS.labels, reward: (win, g) => this.reward(win, g, foes), end: (st) => this.endFight(st, foes) })) return;
-    this.hero.hidden = true; this.audio?.click?.();
-    if (!this.told) { this.told = true; this.hint('Frappe J · Fendoir K · Roulade Espace · Garde Q · Tourbillon R · Souffle T · Auto X', 7000); }
+    if (!this.combat.engage({ center, radius: 15, foes, labels: CLASS.labels, reward: (win, g) => this.reward(win, g, foes), end: (st) => this.endFight(st, foes),
+      fix: (e) => this.push(e.pos, e.type === 'golem' ? 0.95 : 0.42), strike: (e) => this.lyraHit(e) })) return;
+    this.onUi?.('close'); this.audio?.click?.();
+    if (!this.told) { this.told = true; this.hint('Frappe J · Fendoir K · Roulade Espace · Garde Q · Tourbillon R · Souffle T · Semi G · Auto X', 7000); }
   }
   reward(win, g, foes) {
     if (!win) return 'Vous reprendrez connaissance au hameau. Rien n\'est perdu.';
@@ -249,6 +267,7 @@ export class Realm {
     if (state === 'won') for (const f of foes) { f.respawn = f.F.boss ? 90 : 40; f.c.die(1); }
     else { for (const f of foes) this.resetMonster(f); this.grace = 6;
       if (state === 'lost') { p.teleport(this.spawn, Math.PI); this.rig.yaw = Math.PI; this.combat.keepHp = 0; this.hint('Vous reprenez connaissance au hameau.', 4000); } else this.hint('Vous prenez la fuite.', 2500); }
+    const L = this.lyra; if (this.data.lyra) { L.ko = 0; L.c.root.rotation.x = 0; L.hp = Math.max(L.hp, L.max * 0.3); for (const b of L.bolts) this.scene.remove(b.m); L.bolts = []; }
     this.refresh(); this.onChange();
   }
 
@@ -259,6 +278,7 @@ export class Realm {
     if (it.kind === 'portal') this.travel(false);
     else if (it.kind === 'portal-city') this.travel(true);
     else if (it.kind === 'seal') this.hint('Le sceau du col du Nord résiste. Au-delà : les Monts de Givre (prochaine région).', 5000);
+    else if (it.kind === 'lyra') { this.lyraJoin(false); this.onChange(); }
     else if (it.kind === 'elder') { const q = QUESTS[D.quest.i]; this.elder.gesture?.('Idle_Talking_Loop');
       if (!q) this.hint('Doyenne Maëlle : « Le val vous doit la paix. Le sceau du col du Nord faiblit… préparez-vous. »', 6000);
       else if (!D.quest.on) { D.quest.on = true; D.quest.n = 0; this.hint('Doyenne Maëlle : « ' + q.ask + ' »', 8000); }
@@ -277,6 +297,99 @@ export class Realm {
     if (quick) go(); else setTimeout(go, 450);
   }
 
+  // ---------- partenaire : Lyra ----------
+  /** Tient un objet dans la main d'un personnage (le squelette est à une autre échelle que le monde). */
+  hold(obj, hb, tune) {
+    if (obj.parent !== hb) { hb.add(obj); hb.updateWorldMatrix(true, false); }
+    V.setFromMatrixScale(hb.matrixWorld); obj.scale.set(1 / V.x, 1 / V.y, 1 / V.z); obj.position.set(tune.pos[0] / V.x, tune.pos[1] / V.y, tune.pos[2] / V.z); obj.rotation.set(tune.rot[0], tune.rot[1], tune.rot[2]);
+  }
+  buildLyra() {
+    const look = HumanAssets.ready ? randomLook(lcg(4321), 'f') : undefined; if (look) { look.outfit = { id: 'female_elegant01', color: '#6a4ab8' }; look.footwear = { id: 'flats', color: '#30264a' }; look.hairColor = '#cdb8ff'; }
+    const c = makeCharacter(this.scene, look, { shadows: this.shadows, detail: false }), pos = new THREE.Vector3(C.x - 3.6, 0, C.z + 3.0);
+    const L = this.lyra = { c, pos, yaw: -2.2, cur: 0, hp: 80, max: 80, cd: 1.2, healCd: 0, ko: 0, bolts: [], heals: 0, shots: 0 }; c.root.position.copy(pos); c.root.rotation.y = L.yaw;
+    L.col = this.solid(-3.6 - 0.3, 3.0 - 0.3, -3.6 + 0.3, 3.0 + 0.3, 1.8);
+    const orbM = new THREE.MeshBasicMaterial({ color: 0xc8a0ff }), st = this.staff = new THREE.Group(); st.add(box(0.03, 1.05, 0.03, std(0x4a3626), 0, 0.3, 0)); const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), orbM); orb.position.y = 0.9; st.add(orb);
+    this.staffTune = { pos: [0, 0.08, 0.03], rot: [0, 0, 0] }; this.animated.push((t) => { orb.rotation.y = t * 2; });
+    this.boltGeo = new THREE.SphereGeometry(0.16, 10, 8); this.boltMat = new THREE.MeshBasicMaterial({ color: 0xd0a8ff });
+    const ring = this.healFx = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), new THREE.MeshBasicMaterial({ color: 0x7affb0, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; this.scene.add(ring);
+    this.world.interactables.push({ type: 'realm', kind: 'lyra', pos: new THREE.Vector3(C.x - 3.2, 0.2, C.z + 3.9), radius: 2.3, label: 'Lyra · mage errante', available: () => !this.data.lyra });
+  }
+  lyraJoin(quiet) {
+    const L = this.lyra; this.data.lyra = true; L.col.off = true; L.max = 70 + this.combat.data.level * 10; L.hp = L.max;
+    if (!quiet) { L.c.gesture?.('Idle_Talking_Loop'); this.hint('Lyra : « Une épée seule ne suffira pas contre ce qui s\'éveille. Je viens avec vous. » — Lyra, mage, rejoint votre équipe.', 8000); this.refresh(); }
+  }
+  /** Un ennemi frappe : Lyra encaisse si elle est à portée (le coup lourd du golem balaie large). À terre, elle se relève à la fin du combat. */
+  lyraHit(e) {
+    const L = this.lyra; if (!this.data.lyra || L.hp <= 0) return; const d = Math.hypot(e.pos.x - L.pos.x, e.pos.z - L.pos.z); if (d > (e.reach || 1.45) + (e.heavy ? 2.6 : 0.65)) return;
+    const v = Math.round(e.dmg * (e.heavy ? 1.5 : 0.9)); L.hp = Math.max(0, L.hp - v); this.combat.float(L.pos, '-' + v, 'pain'); L.c.gesture?.('Hit_Chest');
+    if (L.hp <= 0) { L.ko = 1; this.hint('Lyra est à terre. Elle se relèvera à la fin du combat.', 4000); }
+  }
+  lyraUpdate(dt, t) {
+    const L = this.lyra, p = this.player, c = this.combat, fight = c.active && c.field && c.state === 'fight'; if (c.active) dt *= c.speed;
+    L.max = 70 + c.data.level * 10; let speed = 0, gx = null, gz = null, face = null; const hb = L.c.bones?.hand_r; if (hb) this.hold(this.staff, hb, this.staffTune);
+    if (L.ko) { L.c.root.rotation.x += (-Math.PI / 2 - L.c.root.rotation.x) * Math.min(1, dt * 6); }
+    else if (fight) { const e = c.target && c.target.hp > 0 ? c.target : c.living[0];
+      if (e) { const dx = e.pos.x - L.pos.x, dz = e.pos.z - L.pos.z, d = Math.hypot(dx, dz) || 1e-3; face = Math.atan2(-dx, -dz);
+        if (d > 8) { gx = dx / d; gz = dz / d; speed = 4.2; } else if (d < 4.5) { gx = -dx / d; gz = -dz / d; speed = 3.4; }
+        L.cd -= dt; if (L.cd <= 0 && d < 11) { L.cd = 1.7; L.shots++; L.c.gesture?.('Interact'); const m = new THREE.Mesh(this.boltGeo, this.boltMat); m.position.set(L.pos.x, 1.5, L.pos.z); this.scene.add(m); L.bolts.push({ m, e }); } }
+      L.healCd -= dt; if (c.hp > 0 && c.hp < c.maxHp * 0.5 && L.healCd <= 0) { const v = Math.round(c.maxHp * 0.25); c.hp = Math.min(c.maxHp, c.hp + v); L.healCd = 12; L.heals++; c.float(p.pos, '+' + v + ' Lyra', 'heal'); L.c.gesture?.('Interact'); this.healT = 0.7; this.healFx.visible = true; } }
+    else { const bx = p.pos.x + Math.sin(p.yaw) * 1.5 + Math.cos(p.yaw) * 0.9, bz = p.pos.z + Math.cos(p.yaw) * 1.5 - Math.sin(p.yaw) * 0.9, dx = bx - L.pos.x, dz = bz - L.pos.z, d = Math.hypot(dx, dz);
+      if (d > 30 || Math.abs(p.pos.y) > 3) { if (Math.abs(p.pos.y) < 3) { L.pos.set(bx, 0, bz); this.push(L.pos, 0.35); } } else if (d > 0.9) { gx = dx / d; gz = dz / d; speed = Math.min(6, d * 2.4); face = Math.atan2(-dx, -dz); }
+      if (!c.active && L.hp < L.max) L.hp = Math.min(L.max, L.hp + L.max * 0.05 * dt); }
+    if (gx !== null) { const n = Math.max(1, Math.ceil(speed * dt / 0.2)); for (let i = 0; i < n; i++) { L.pos.x += gx * speed * dt / n; L.pos.z += gz * speed * dt / n; this.push(L.pos, 0.35); } }
+    const px = L.pos.x - p.pos.x, pz = L.pos.z - p.pos.z, pd = Math.hypot(px, pz); if (pd < 0.7 && pd > 1e-3) { L.pos.x += px / pd * (0.7 - pd); L.pos.z += pz / pd * (0.7 - pd); }
+    if (face !== null) { let da = face - L.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); L.yaw += da * Math.min(1, dt * 10); }
+    L.cur += ((gx !== null ? speed : 0) - L.cur) * Math.min(1, dt * 8); L.c.root.position.copy(L.pos); L.c.root.rotation.y = L.yaw; L.c.update(dt, { speed: L.cur, onGround: true, fight });
+    // traits d'arcane : ils filent vers la cible et la blessent à l'impact
+    for (const b of L.bolts) { const e = b.e; if (!c.active || e.hp <= 0) { b.done = true; continue; } V2.set(e.pos.x, (e.type === 'golem' ? 2 : 0.8), e.pos.z).sub(b.m.position); const d = V2.length(), st = 18 * dt;
+      if (d <= st + 0.3) { b.done = true; c.hurt(e, 9, false, (1 + (c.data.level - 1) * 0.08) * 0.9); } else { b.m.position.addScaledVector(V2, st / d); b.m.scale.setScalar(0.8 + 0.3 * Math.sin(t * 30)); } }
+    if (L.bolts.some((b) => b.done)) { for (const b of L.bolts) if (b.done) this.scene.remove(b.m); L.bolts = L.bolts.filter((b) => !b.done); }
+    if (this.healFx.visible) { this.healT -= dt; const k = 1 - Math.max(0, this.healT) / 0.7; this.healFx.position.set(p.pos.x, 0.1, p.pos.z); this.healFx.scale.setScalar(0.6 + k * 2.2); this.healFx.material.opacity = 0.9 * (1 - k); if (this.healT <= 0) this.healFx.visible = false; }
+  }
+
+  // ---------- ambiance : brume, lucioles d'arcane, îles célestes, tour du Nord ----------
+  ambiance() {
+    const cheap = !!this.profile?.cheap, r = lcg(555), g = this.g;
+    // herbes hautes
+    { const n = cheap ? 1400 : 3600, m = new THREE.InstancedMesh(new THREE.ConeGeometry(0.07, 0.42, 3), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), n), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), col = new THREE.Color(); let k = 0;
+      for (let i = 0; i < n * 3 && k < n; i++) { const a = r() * 6.283, d = 12 + Math.sqrt(r()) * 118, x = Math.sin(a) * d, z = Math.cos(a) * d; if (this.onPath(x, z, 2.2) || Math.hypot(x - 76, z + 18) < 10 || this.houses.some((h) => Math.abs(x - h.x) < h.hw + 0.4 && Math.abs(z - h.z) < h.hd + 0.4)) continue;
+        const s = 0.7 + r() * 0.9; M.compose(V.set(x, 0.27 * s, z), Q.setFromAxisAngle(V2.set(0, 1, 0), r() * 6), S.set(s * (1 + r()), s, s * (1 + r()))); m.setMatrixAt(k, M); m.setColorAt(k, col.setHSL(0.27 + r() * 0.06, 0.55, 0.16 + r() * 0.1)); k++; }
+      m.count = k; m.frustumCulled = false; m.receiveShadow = !!this.shadows; g.add(m); }
+    // taches de sol : sous-bois sombre, terre corrompue près du sceau
+    const soft = (c0) => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), gr = x.createRadialGradient(64, 64, 6, 64, 64, 64); gr.addColorStop(0, c0); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; return tx; };
+    for (const [x, z, rad, c0] of [[-72, -8, 40, 'rgba(20,40,24,.7)'], [0, -96, 26, 'rgba(70,40,110,.6)'], [76, -18, 24, 'rgba(40,60,80,.55)']]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(rad * 2, rad * 2), new THREE.MeshBasicMaterial({ map: soft(c0), transparent: true, depthWrite: false })); p.rotation.x = -Math.PI / 2; p.position.set(x, 0.03, z); p.renderOrder = 1; g.add(p); }
+    // nappes de brume (bois sombre, ruines, col)
+    { const tx = soft('rgba(255,255,255,.55)'), n = cheap ? 10 : 24; this.mist = [];
+      for (let i = 0; i < n; i++) { const zn = [ZONES[2], ZONES[2], ZONES[3], ZONES[4]][i % 4], sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, color: zn.id === 'col' ? 0xb8a0ff : zn.id === 'ruines' ? 0x9adfff : 0xcfe0d8, transparent: true, opacity: 0.2, depthWrite: false }));
+        const x = zn.x + (r() - 0.5) * zn.r * 1.7, z = zn.z + (r() - 0.5) * zn.r * 1.7, s = 12 + r() * 12; sp.position.set(x, 1.4 + r() * 1.2, z); sp.scale.set(s, s * 0.45, 1); g.add(sp); this.mist.push({ sp, x, z, k: r() * 6 }); }
+      this.animated.push((t) => { for (const m of this.mist) { m.sp.position.x = m.x + Math.sin(t * 0.07 + m.k) * 5; m.sp.position.z = m.z + Math.cos(t * 0.05 + m.k) * 4; m.sp.material.opacity = (0.13 + 0.07 * Math.sin(t * 0.3 + m.k)) * (1 + this.rain * 0.8 + this.night * 0.5); } }); }
+    // lucioles d'arcane
+    { const n = cheap ? 160 : 420, pos = new Float32Array(n * 3), ph = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 120; pos.set([Math.sin(a) * d, 0.6 + r() * 5, Math.cos(a) * d], i * 3); ph[i] = r() * 6.283; }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('ph', new THREE.BufferAttribute(ph, 1));
+      const u = this.moteU = { uTime: { value: 0 }, uK: { value: 0.5 } };
+      const pts = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        vertexShader: 'uniform float uTime; attribute float ph; varying float vA; varying float vP; void main(){ vec3 p = position; p.y += sin(uTime * 0.6 + ph) * 0.7; p.x += sin(uTime * 0.23 + ph * 2.0) * 1.2; p.z += cos(uTime * 0.19 + ph) * 1.2; vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(150.0 / -mv.z, 1.0, 14.0); vA = 0.55 + 0.45 * sin(uTime * 1.7 + ph * 3.0); vP = ph; }',
+        fragmentShader: 'uniform float uK; varying float vA; varying float vP; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); vec3 c = mix(vec3(1.0, 0.85, 0.4), vec3(0.45, 0.9, 1.0), step(3.14, vP)); gl_FragColor = vec4(c * a * vA * uK, 1.0); }' }));
+      pts.frustumCulled = false; g.add(pts); this.animated.push((t) => { u.uTime.value = t; u.uK.value = 0.35 + this.night * 0.65; }); }
+    // cristaux d'Aethel en lévitation au-dessus des ruines
+    { const cm = new THREE.MeshBasicMaterial({ color: 0x66f0ff }), list = [];
+      for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283, m = new THREE.Mesh(new THREE.OctahedronGeometry(0.5 + (i % 3) * 0.25), cm); m.scale.y = 1.9; m.position.set(76 + Math.sin(a) * 11, 5 + (i % 3) * 1.6, -18 + Math.cos(a) * 11); g.add(m); list.push(m); }
+      this.animated.push((t) => { list.forEach((m, i) => { m.rotation.y = t * 0.6 + i; m.position.y = 5 + (i % 3) * 1.6 + Math.sin(t * 0.9 + i) * 0.5; }); }); }
+    // îles célestes à l'horizon
+    { const rock = std(0x6b6470, { flatShading: true }), grass = std(0x5fae4c, { flatShading: true }), fall = new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide }), isles = [];
+      for (const [x, y, z, s] of [[150, 62, 90, 1.3], [-170, 80, 60, 1.7], [-120, 70, -150, 1.2], [185, 95, -70, 2.0], [40, 110, 200, 1.5]]) { const is = new THREE.Group(); is.position.set(x, y, z); is.scale.setScalar(s);
+        const under = new THREE.Mesh(new THREE.ConeGeometry(11, 16, 7), rock); under.rotation.x = Math.PI; under.position.y = -8; const top = new THREE.Mesh(new THREE.CylinderGeometry(11.6, 11, 2, 7), grass); top.position.y = 1;
+        const tw = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 7, 6), std(0xd8d4e4)); tw.position.set(-3, 5.5, 1); const cap = new THREE.Mesh(new THREE.ConeGeometry(1.8, 3.4, 6), std(0x3a62c8)); cap.position.set(-3, 10.7, 1);
+        const wf = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 22), fall); wf.position.set(9.5, -10, 3); is.add(under, top, tw, cap, wf); g.add(is); isles.push(is); }
+      this.animated.push((t) => { isles.forEach((is, i) => { is.position.y += Math.sin(t * 0.25 + i * 1.7) * 0.004; is.rotation.y = Math.sin(t * 0.03 + i) * 0.2; }); }); }
+    // la tour du Nord : au-delà du sceau, une flèche noire et sa lueur corrompue (dark fantasy)
+    { const dark = std(0x1c1a26, { flatShading: true }), glow = new THREE.MeshBasicMaterial({ color: 0xb060ff }), tw = new THREE.Group(); tw.position.set(14, 0, -168);
+      tw.add(new THREE.Mesh(new THREE.CylinderGeometry(9, 14, 46, 8), dark)); tw.children[0].position.y = 23; const mid = new THREE.Mesh(new THREE.CylinderGeometry(5, 8.5, 44, 8), dark); mid.position.y = 66; const tip = new THREE.Mesh(new THREE.ConeGeometry(5.6, 40, 8), dark); tip.position.y = 108;
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), glow); eye.position.y = 92; tw.add(mid, tip, eye); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, sp = new THREE.Mesh(new THREE.ConeGeometry(1.6, 16, 5), dark); sp.position.set(Math.sin(a) * 10.5, 50, Math.cos(a) * 10.5); tw.add(sp); }
+      g.add(tw); this.animated.push((t) => { eye.scale.setScalar(1 + 0.25 * Math.sin(t * 1.3)); }); }
+  }
+
   // ---------- interface ----------
   buildSword() {
     const s = this.sword = new THREE.Group(), steel = std(0xe4e8f0, { metalness: 0.55, roughness: 0.3, emissive: 0x30343c }), gold = std(0xb08a3a, { metalness: 0.8, roughness: 0.4 });
@@ -287,41 +400,31 @@ export class Realm {
   buildUi() {
     const hud = document.getElementById('hud'), mk = (tag, id, parent = hud) => { const e = document.createElement(tag); e.id = id; parent.appendChild(e); return e; };
     this.fade = mk('div', 'fade', document.body); this.banner = mk('div', 'zone'); this.questEl = mk('div', 'quest'); this.questEl.hidden = true;
-    const b = this.btn = document.createElement('button'); b.id = 'btn-hero'; b.className = 'small'; b.textContent = '⚔'; b.setAttribute('aria-label', 'Héros, équipement et quêtes'); document.getElementById('topbar').insertBefore(b, document.getElementById('btn-wardrobe'));
-    const h = this.hero = mk('div', 'hero'); h.hidden = true;
-    b.addEventListener('click', () => { if (this.combat.active) return; h.hidden = !h.hidden; this.refresh(); });
-    h.addEventListener('pointerdown', (e) => e.stopPropagation());
-    h.addEventListener('click', (e) => { const t = e.target.closest('[data-do]'); if (!t) return; const i = +t.dataset.i; if (t.dataset.do === 'close') h.hidden = true; else if (t.dataset.do === 'equip') this.equip(i); else if (t.dataset.do === 'sell') this.sell(i); });
   }
+  questText() { const D = this.data, q = QUESTS[D.quest.i]; return !this.inside ? '' : !q ? 'Val d\'Aurore pacifié · le col du Nord s\'ouvrira bientôt' : !D.quest.on ? 'Parlez à la doyenne Maëlle, au hameau' : D.quest.n >= q.n ? 'Quête accomplie : retournez voir la doyenne Maëlle' : `${q.text} · ${D.quest.n}/${q.n}`; }
   refresh() {
-    const D = this.data, d = this.combat.data, q = QUESTS[D.quest.i], inside = this.inside, esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const qt = !inside ? '' : !q ? 'Val d\'Aurore pacifié · le col du Nord s\'ouvrira bientôt' : !D.quest.on ? 'Parlez à la doyenne Maëlle, au hameau' : D.quest.n >= q.n ? 'Quête accomplie : retournez voir la doyenne Maëlle' : `${q.text} · ${D.quest.n}/${q.n}`;
+    const D = this.data, q = QUESTS[D.quest.i], qt = this.questText();
     if (this._qt !== qt) { this.questEl.textContent = this._qt = qt; this.questEl.hidden = !qt; }
     const z = q && D.quest.on && D.quest.n < q.n ? ZONES[q.zone] : null; this.marker.visible = !!z; if (z) this.marker.position.set(z.x, 30, z.z);
-    if (this.hero.hidden) return;
-    const item = (it) => (it ? `<b style="color:${RARITY[it.rar].color}">${esc(it.name)}</b><small>${RARITY[it.rar].name} · niv. ${it.lvl} · ${this.effect(it)}</small>` : '<small>Aucun</small>');
-    this.hero.innerHTML = `<button class="x" data-do="close" aria-label="Fermer">✕</button><h3>${CLASS.name} · niveau ${d.level}</h3>
-<p class="xp"><i><em style="width:${Math.min(100, d.xp / (d.level * 100) * 100)}%"></em></i><span>${d.xp} / ${d.level * 100} XP</span></p>
-<p>Points de vie ${this.combat.maxHp} · Dégâts ×${this.combat.dmgK.toFixed(2)} · Énergie ${this.combat.maxEn} · ${d.credits} crédits · ${D.kills} monstres vaincus</p>
-<h4>Équipement</h4>${Object.keys(SLOT_LABEL).map((s) => `<div class="it"><span>${SLOT_LABEL[s]}</span><div>${item(D.eq[s])}</div></div>`).join('')}
-<h4>Sac (${D.inv.length}/24)</h4>${D.inv.length ? D.inv.map((it, i) => `<div class="it"><span>${SLOT_LABEL[it.slot]}</span><div>${item(it)}</div><button data-do="equip" data-i="${i}">Équiper</button><button data-do="sell" data-i="${i}">Vendre ${it.power * 2}</button></div>`).join('') : '<p><small>Le sac est vide. Les monstres laissent parfois tomber de l\'équipement.</small></p>'}
-<h4>Quête</h4><p>${esc(qt || 'Franchissez le portail pour rejoindre le Val d\'Aurore.')}</p>`;
+    this.onUi?.();
   }
 
   /** À appeler à chaque image. `paused` : le joueur n'est pas libre de ses mouvements (vestiaire, véhicule, scène). */
   update(dt, t, paused) {
     const p = this.player, inside = this.inside, ch = this.character(), hb = ch.bones?.hand_r;
-    if (this._in !== inside) { this._in = inside; this.refresh(); this.btn.hidden = false; if (!inside) { this.banner.classList.remove('on'); this.hero.hidden = true; } }
+    if (this._in !== inside) { this._in = inside; document.getElementById('hud').classList.toggle('realm', inside); this.g.visible = inside;      /* loin du val, son décor n'est pas dessiné */ this.refresh(); if (!inside) this.banner.classList.remove('on'); }
     // l'épée du guerrier : portée dans la région, rangée ailleurs
-    if (inside && hb) { if (this.sword.parent !== hb) { hb.add(this.sword); hb.updateWorldMatrix(true, false); V.setFromMatrixScale(hb.matrixWorld); this.sword.scale.set(1 / V.x, 1 / V.y, 1 / V.z); }
-      const s = this.swordTune; this.sword.position.set(s.pos[0] / V.setFromMatrixScale(hb.matrixWorld).x, s.pos[1] / V.y, s.pos[2] / V.z); this.sword.rotation.set(s.rot[0], s.rot[1], s.rot[2]); }
-    else if (this.sword.parent) this.sword.removeFromParent();
+    if (inside && hb) this.hold(this.sword, hb, this.swordTune); else if (this.sword.parent) this.sword.removeFromParent();
+    // météo du val : de longues éclaircies, des averses passagères
+    this.wT -= dt; if (this.wT <= 0) { this.wet = !this.wet; this.wT = this.wet ? 60 + Math.random() * 50 : 150 + Math.random() * 160; } this.rain += ((this.wet ? 1 : 0) - this.rain) * Math.min(1, dt * 0.07);
+    if (this.winMat) this.winMat.emissiveIntensity = 0.25 + this.night * 1.5;
     this.elder.update(dt, { speed: 0, onGround: true });
     for (const f of this.animated) f(t);
     if (!inside) return;
     const fighting = this.combat.active ? this.combat.enemies : null;
     for (const m of this.monsters) if (!fighting || !fighting.includes(m)) this.wander(m, dt);
     this.grace = Math.max(0, this.grace - dt);
+    if (this.data.lyra) this.lyraUpdate(dt, t);
     const c = this.combat; if (!c.active && c.keepHp > 0 && c.keepHp < c.maxHp) c.keepHp = Math.min(c.maxHp, c.keepHp + c.maxHp * 0.05 * dt);
     if (c.active || paused) return;
     // limites du val

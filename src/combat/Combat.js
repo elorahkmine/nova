@@ -11,7 +11,7 @@ const ARENA = new THREE.Vector3(600, 0, 600), ARENA_R = 11;
 const GEAR = [{ id: 'gants', name: 'Gants renforcés', at: 1, text: '+15 % de dégâts', dmg: 0.15 }, { id: 'veste', name: 'Veste blindée', at: 3, text: '+25 points de vie', hp: 25 },
   { id: 'implant', name: 'Implant réflexe', at: 6, text: 'Énergie +30 %', en: 0.3 }];
 const ACTIONS = [['light', 'Léger', 'J'], ['heavy', 'Lourd', 'K'], ['dodge', 'Esquive', '␣'], ['parry', 'Parade', 'Q'], ['wave', 'Onde', 'R'], ['heal', 'Soin', 'T']];
-const KEYS = { KeyJ: 'light', KeyK: 'heavy', KeyQ: 'parry', KeyR: 'wave', KeyT: 'heal', KeyX: 'auto', KeyB: 'speed' };
+const KEYS = { KeyJ: 'light', KeyK: 'heavy', KeyQ: 'parry', KeyR: 'wave', KeyT: 'heal', KeyX: 'auto', KeyG: 'semi', KeyB: 'speed' };
 const COST = { heavy: 15, dodge: 25, wave: 40, heal: 30 }, CD = { light: 0.38, heavy: 0.95, dodge: 0.8, parry: 1, wave: 6, heal: 14 };
 const V = new THREE.Vector3();
 // Types d'ennemis : le Cogneur est équilibré, la Lame est rapide et fragile, le Colosse frappe fort et lentement (son coup lourd, signalé en rouge, ne se pare pas : il faut l'esquiver).
@@ -29,7 +29,7 @@ export class Combat {
   constructor({ scene, world, player, character, rig, camera, hint, audio, shadows, onChange }) {
     Object.assign(this, { scene, world, player, character, rig, camera, hint, audio, shadows, onChange: onChange || (() => {}) });
     this.data = { xp: 0, level: 1, credits: 0, wins: 0, losses: 0, gear: [], best: -1 };
-    this.active = false; this.speed = 1; this.auto = false; this.enemies = []; this.rng = Math.random; this.back = null; this.state = 'idle'; this.center = ARENA.clone(); this.radius = ARENA_R; this.field = null; this.ext = null;
+    this.active = false; this.speed = 1; this.auto = false; this.semi = false; this.enemies = []; this.rng = Math.random; this.back = null; this.state = 'idle'; this.center = ARENA.clone(); this.radius = ARENA_R; this.field = null; this.ext = null;
     this.buildArena(); this.buildHud();
     addEventListener('keydown', (e) => { if (!this.active || e.repeat) return; const a = KEYS[e.code]; if (a) this.press(a); });
     // borne d'accès : sur la place, près du point de départ
@@ -70,7 +70,7 @@ export class Combat {
     el.innerHTML = `<div class="cb-foe"><b id="cb-foe-name"></b><i><em id="cb-foe-hp"></em></i></div>
 <div class="cb-me"><i class="hp"><em id="cb-hp"></em></i><i class="en"><em id="cb-en"></em></i><span id="cb-info"></span></div>
 <div id="cb-combo"></div><div id="cb-float"></div>
-<div class="cb-top"><button data-a="auto" id="cb-auto">AUTO</button><button data-a="speed" id="cb-speed">x1</button><button data-a="quit">Quitter</button></div>
+<div class="cb-top"><button data-a="semi" id="cb-semi">SEMI</button><button data-a="auto" id="cb-auto">AUTO</button><button data-a="speed" id="cb-speed">x1</button><button data-a="quit">Quitter</button></div>
 <div class="cb-bar">${ACTIONS.map(([a, l, k]) => `<button data-a="${a}"><span>${l}</span><small>${k}</small><u></u></button>`).join('')}</div>
 <div id="cb-end" hidden><h3 id="cb-title"></h3><p id="cb-grade"></p><p id="cb-reward"></p><div><button data-a="again">Rejouer</button><button data-a="quit">Quitter l'arène</button></div></div>`;
     document.getElementById('hud').appendChild(el);
@@ -94,7 +94,7 @@ export class Combat {
     this.arena.visible = false; this.el.hidden = false; document.getElementById('hud').classList.add('fighting'); this.relabel(field.labels);
     this.reset(); this.enemies = field.foes; this.refresh(); return true;
   }
-  relabel(l) { for (const [a, name] of ACTIONS) this.btn[a].firstElementChild.textContent = (l && l[a]) || name; this.el.querySelector('[data-a="again"]').hidden = !!l; this.el.querySelector('#cb-end [data-a="quit"]').textContent = l ? 'Continuer' : 'Quitter l\'arène'; this.el.querySelector('.cb-top [data-a="quit"]').textContent = l ? 'Fuir' : 'Quitter'; }
+  relabel(l) { this.el.classList.toggle('field', !!l); for (const [a, name] of ACTIONS) this.btn[a].firstElementChild.textContent = (l && l[a]) || name; this.el.querySelector('[data-a="again"]').hidden = !!l; this.el.querySelector('#cb-end [data-a="quit"]').textContent = l ? 'Continuer' : 'Quitter l\'arène'; this.el.querySelector('.cb-top [data-a="quit"]').textContent = l ? 'Fuir' : 'Quitter'; }
   reset() {
     this.hp = this.field && this.keepHp > 0 ? Math.min(this.maxHp, this.keepHp) : this.maxHp; this.en = this.maxEn; this.cd = {}; this.combo = 0; this.comboT = 0; this.maxCombo = 0; this.pending = []; this.busy = 0; this.iframe = 0; this.parryT = 0; this.stun = 0;
     this.stats = { time: 0, taken: 0, hits: 0, parries: 0, dodges: 0, usedAuto: this.auto }; this.state = 'fight'; this.$('cb-end').hidden = true; this.target = null;
@@ -125,7 +125,7 @@ export class Combat {
     if (!this.active) return; const p = this.player;
     if (this.field) { const f = this.field, st = this.state; this.enemies = []; this.mark.visible = false; this.waveFx.visible = false; this.$('cb-float').innerHTML = ''; this.active = false; this.state = 'idle'; p.fight = false; this.field = null;
       this.el.hidden = true; document.getElementById('hud').classList.remove('fighting'); f.end(st); this.onChange(); return; }
-    this.clear(); this.active = false; this.state = 'idle'; p.fight = false; this.speed = 1; this.auto = false;
+    this.clear(); this.active = false; this.state = 'idle'; p.fight = false; this.speed = 1; this.auto = false; this.semi = false;
     this.arena.visible = false; this.el.hidden = true; document.getElementById('hud').classList.remove('fighting');
     p.teleport(this.back.pos, this.back.yaw); this.rig.yaw = this.back.camYaw; this.back = null; this.onChange();
   }
@@ -138,7 +138,8 @@ export class Combat {
     if (a === 'quit') return this.leave();
     if (a === 'again') return this.field ? this.leave() : this.begin();
     if (a === 'speed') { this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 4 : 1; return this.refresh(); }
-    if (a === 'auto') { this.auto = !this.auto; if (this.auto && this.stats) this.stats.usedAuto = true; this.hint(this.auto ? 'Mode automatique : le grade maximum est Épique. Toute action reprend la main.' : 'Contrôle manuel', 3500); return this.refresh(); }
+    if (a === 'semi') { this.semi = !this.semi; if (this.semi) this.auto = false; this.hint(this.semi ? 'Mode semi-automatique : les frappes s\'enchaînent seules ; vous gardez le déplacement et les compétences.' : 'Contrôle manuel', 3500); return this.refresh(); }
+    if (a === 'auto') { this.auto = !this.auto; if (this.auto) this.semi = false; if (this.auto && this.stats) this.stats.usedAuto = true; this.hint(this.auto ? 'Mode automatique : le grade maximum est Épique. Toute action reprend la main.' : 'Contrôle manuel', 3500); return this.refresh(); }
     if (this.auto) { this.auto = false; this.hint('Contrôle manuel repris', 2000); this.refresh(); }
     this.act(a);
   }
@@ -159,8 +160,8 @@ export class Combat {
     else if (a === 'heal') { const v = Math.round(this.maxHp * 0.35); this.hp = Math.min(this.maxHp, this.hp + v); this.float(p.pos, '+' + v, 'heal'); c.gesture?.('Interact'); this.busy = 0.4; }
     return true;
   }
-  hurt(e, base, stagger) {
-    const crit = this.rng() < 0.12, v = Math.round(base * this.dmgK * (crit ? 1.6 : 1)); e.hp = Math.max(0, e.hp - v); this.stats.hits++;
+  hurt(e, base, stagger, k = this.dmgK) {
+    const crit = this.rng() < 0.12, v = Math.round(base * k * (crit ? 1.6 : 1)); e.hp = Math.max(0, e.hp - v); this.stats.hits++;
     this.float(e.pos, (crit ? '✦ ' : '') + v, crit ? 'crit' : 'hit');
     if (e.hp <= 0) { e.dead = 0.001; e.wind = 0; } else if (stagger) { e.stun = Math.max(e.stun, 0.9); e.wind = 0; e.c.gesture?.('Hit_Chest'); }
   }
@@ -196,6 +197,9 @@ export class Combat {
     return out;
   }
 
+  /** Mode semi-automatique : la frappe de base part seule dès qu'une cible est à portée ; déplacement, esquive, garde et compétences restent au joueur. */
+  semiAct() { const p = this.player, t = this.pick(); if (!t) return; const d = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z); if (d < 1.9 + (t.reach ? t.reach - 1.45 : 0)) this.act('light'); }
+
   /** dt : temps de jeu (déjà multiplié par la vitesse choisie). À appeler après player.update. */
   update(dt) {
     if (!this.active) return; const p = this.player, c = this.character();
@@ -209,6 +213,7 @@ export class Combat {
     this.busy = Math.max(0, this.busy - dt); this.iframe = Math.max(0, this.iframe - dt); this.parryT = Math.max(0, this.parryT - dt); this.stun = Math.max(0, this.stun - dt); this.roll = Math.max(0, (this.roll || 0) - dt);
     this.comboT = Math.max(0, this.comboT - dt); if (this.comboT <= 0) this.combo = 0;
     this.en = Math.min(this.maxEn, this.en + 14 * dt);
+    if (this.semi && !this.auto) this.semiAct();
     // coups du joueur : ils portent à la fin de l'élan, sur la cible à portée et de face
     for (const h of this.pending) { h.t -= dt; if (h.t > 0) continue; h.done = true; const t = this.pick();
       if (!t || t.pos.distanceTo(p.pos) > h.range + (t.reach ? t.reach - 1.45 : 0)) { if (h.light) this.combo = 0; continue; }
@@ -235,11 +240,13 @@ export class Combat {
     }
     for (const o of this.enemies) if (o !== e && o.hp > 0) { const ox = e.pos.x - o.pos.x, oz = e.pos.z - o.pos.z, od = Math.hypot(ox, oz); if (od < 0.9 && od > 1e-3) { e.pos.x += ox / od * (0.9 - od) * 0.5; e.pos.z += oz / od * (0.9 - od) * 0.5; } }
     const ex = e.pos.x - this.center.x, ez = e.pos.z - this.center.z, er = Math.hypot(ex, ez); if (er > this.radius) { e.pos.x = this.center.x + ex / er * this.radius; e.pos.z = this.center.z + ez / er * this.radius; }
+    this.field?.fix?.(e);                                          /* la région empêche l'ennemi de traverser le décor */
     e.cur += (speed - e.cur) * Math.min(1, dt * 8); c.root.position.copy(e.pos); c.root.rotation.y = e.yaw; c.update(dt, { speed: e.cur, onGround: true, fight: true });
   }
   /** Le coup d'un ennemi arrive : esquivé (invulnérabilité), paré (l'ennemi est déséquilibré) ou encaissé. */
   strike(e, d) {
-    const p = this.player; if (d > (e.reach || 1.45) + 0.65) return;
+    const p = this.player; this.field?.strike?.(e);              /* la région applique le coup aux partenaires à portée */
+    if (d > (e.reach || 1.45) + 0.65) return;
     if (this.iframe > 0) { this.stats.dodges++; this.float(p.pos, 'Esquive', 'info'); return; }
     if (this.parryT > 0 && e.heavy) { this.float(p.pos, 'Imparable !', 'pain'); }
     else if (this.parryT > 0) { this.stats.parries++; this.float(p.pos, 'Parade !', 'info'); e.stun = 1.4; e.c.gesture?.('Hit_Chest'); this.en = Math.min(this.maxEn, this.en + 15); return; }
@@ -277,7 +284,7 @@ export class Combat {
     const info = `Niv. ${d.level} · ${Math.ceil(this.hp)} PV · ${d.credits} cr`; if (this._info !== info) this.$('cb-info').textContent = this._info = info;
     const fn = t ? t.name : ''; if (this._fn !== fn) this.$('cb-foe-name').textContent = this._fn = fn; this.$('cb-foe-hp').style.width = (t ? t.hp / t.max * 100 : 0) + '%';
     const cb = this.combo > 1 ? 'Combo x' + this.combo : ''; if (this._cb !== cb) this.$('cb-combo').textContent = this._cb = cb;
-    this.$('cb-auto').classList.toggle('on', this.auto); const sp = 'x' + this.speed; if (this._sp !== sp) this.$('cb-speed').textContent = this._sp = sp;
+    this.$('cb-auto').classList.toggle('on', this.auto); this.$('cb-semi').classList.toggle('on', this.semi); const sp = 'x' + this.speed; if (this._sp !== sp) this.$('cb-speed').textContent = this._sp = sp;
     for (const a in this.btn) { const b = this.btn[a], k = CD[a] ? (this.cd[a] || 0) / CD[a] : 0; b.lastElementChild.style.height = Math.round(k * 100) + '%'; b.classList.toggle('off', this.en < (COST[a] || 0)); }
   }
 }

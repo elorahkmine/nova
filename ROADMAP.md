@@ -132,3 +132,14 @@ Les étapes sont traitées une par une, dans cet ordre. Une étape n'est commenc
 ## Essai 2D (0.11.0) — abandonné
 
 Le 22 décembre 2026, retour définitif à la 3D. Le prototype 2D reste archivé (`2d/`, branche `archive-2d-0.11.0`). À porter en 3D depuis cet essai : mode semi-automatique, partenaire Lyra (mage, soin), sauvegarde en une seule transaction.
+
+## 0.12.0 — retour à la 3D (décembre 2026)
+
+Fait : collisions du val (243 obstacles, monstres et partenaire compris), interface de MMORPG, Lyra, mode semi-automatique, ciel/météo/brume/effets du val. Test : `tests/phase14.test.js`.
+
+À faire ensuite, dans l'ordre :
+1. Intérieurs accessibles des maisons du hameau (auberge, forge, boutique) et marchand.
+2. Deuxième partenaire, classes évolutives, équipement visible sur le personnage.
+3. Premier donjon instancié et boss à mécaniques ; monstres plus détaillés.
+4. Multijoueur réel (comptes, déplacements synchronisés, discussion, groupes) — nécessite un service en ligne gratuit, à valider par le propriétaire.
+5. Guildes, commerce, montures, téléportation, deuxième région (Monts de Givre).
