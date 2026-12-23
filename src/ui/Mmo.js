@@ -1,12 +1,12 @@
-import { C, R_PLAY, RARITY, CLASS, ZONES, QUESTS, SLOT_LABEL } from '../realm/Realm.js';
+import { C, R_PLAY, RARITY, ZONES, QUESTS, SLOT_LABEL } from '../realm/Realm.js';
 
 // Interface de MMORPG : plaque du héros (vie, mana, expérience), équipe, minimap, journal, barre de menus et fenêtre à onglets
 // (héros, sac, quêtes, carte, équipe, social, menu principal). Pensée pour le téléphone en paysage et pour le PC (raccourcis clavier).
 // Le multijoueur n'existe pas encore : les onglets de discussion, de groupe et de guilde le disent clairement au lieu de le simuler.
 const TABS = [['hero', 'Héros', 'H'], ['bag', 'Sac', 'I'], ['quests', 'Quêtes', 'L'], ['map', 'Carte', 'M'], ['team', 'Équipe', 'P'], ['social', 'Social', 'O'], ['menu', 'Menu', 'Échap']];
 const KEYS = { KeyH: 'hero', KeyI: 'bag', KeyL: 'quests', KeyM: 'map', KeyP: 'team', KeyO: 'social' };
-const SKILLS = [['Frappe', 'J', 'Enchaînement de trois coups ; le troisième déséquilibre.'], ['Fendoir', 'K', 'Coup lourd : 15 de mana.'], ['Roulade', 'Espace', 'Esquive invulnérable : 25 de mana. Seule parade au coup lourd d\'un boss.'],
-  ['Garde', 'Q', 'Pare un coup normal et déséquilibre l\'attaquant.'], ['Tourbillon', 'R', 'Frappe tous les ennemis proches et les repousse : 40 de mana.'], ['Souffle', 'T', 'Rend 35 % des points de vie : 30 de mana.']];
+const SKILL_KEYS = [['light', 'J', 'Attaque de base ; le troisième coup déséquilibre.'], ['heavy', 'K', 'Coup lourd : 15 de mana.'], ['dodge', 'Espace', 'Esquive invulnérable : 25 de mana. Seule parade au coup lourd d\'un boss.'],
+  ['parry', 'Q', 'Pare un coup normal et déséquilibre l\'attaquant.'], ['wave', 'R', 'Frappe tous les ennemis proches et les repousse : 40 de mana.'], ['heal', 'T', 'Rend des points de vie : 30 de mana.']];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export class Mmo {
@@ -40,7 +40,7 @@ export class Mmo {
     const el = document.createElement('p'); el.className = kind; el.textContent = text; this.logEl.appendChild(el); while (this.logEl.children.length > 3) this.logEl.firstChild.remove(); setTimeout(() => el.remove(), 9000);
     if (this.open && this.tab === 'social') this.render();
   }
-  toggle(tab) { if (this.open && this.tab === tab) return this.show(false); if (!this.open && !this.canOpen()) return; this.tab = tab; this.sel = -1; this.show(true); }
+  toggle(tab) { if (this.open && this.tab === tab) return this.show(false); if (!this.open && !this.canOpen()) return; this.tab = tab; this.sel = -1; this.show(true); if (tab === 'bag') this.realm.tutoEvent?.('bag'); }
   show(on) { if (on === this.open) { if (on) this.render(); return; } this.open = on; this.win.hidden = !on; for (const b of this.bar.children) b.classList.toggle('on', on && b.dataset.tab === this.tab); if (on) this.render(); this.onOpen(on); }
 
   click(e) {
@@ -64,10 +64,10 @@ export class Mmo {
   render() {
     const R = this.realm, D = R.data, c = this.combat, d = c.data, L = R.lyra, tab = this.tab; let h = '';
     if (tab === 'hero') {
-      h = `<h3>${esc(this.getName())} · ${CLASS.name} niveau ${d.level}</h3><p class="xp"><i><em style="width:${Math.min(100, d.xp / (d.level * 100) * 100)}%"></em></i><span>${Math.floor(d.xp)} / ${d.level * 100} XP</span></p>
+      h = `<h3>${esc(this.getName())} · ${this.realm.cls.name} niveau ${d.level}</h3><p class="xp"><i><em style="width:${Math.min(100, d.xp / (d.level * 100) * 100)}%"></em></i><span>${Math.floor(d.xp)} / ${d.level * 100} XP</span></p>
 <div class="stats"><span>Points de vie<b>${c.maxHp}</b></span><span>Mana<b>${c.maxEn}</b></span><span>Dégâts<b>×${c.dmgK.toFixed(2)}</b></span><span>Crédits<b>${d.credits}</b></span><span>Victoires<b>${d.wins}</b></span><span>Monstres vaincus<b>${D.kills}</b></span></div>
 <h4>Équipement</h4>${Object.keys(SLOT_LABEL).map((s) => `<div class="it"><span>${SLOT_LABEL[s]}</span><div>${this.item(D.eq[s])}</div></div>`).join('')}
-<h4>Compétences du ${CLASS.name}</h4>${SKILLS.map(([n, k, t]) => `<div class="it"><span><kbd>${k}</kbd></span><div><b>${n}</b><small>${t}</small></div></div>`).join('')}
+<h4>Compétences du ${this.realm.cls.name}</h4>${SKILL_KEYS.map(([a, k, t]) => `<div class="it"><span><kbd>${k}</kbd></span><div><b>${this.realm.cls.labels[a]}</b><small>${t}</small></div></div>`).join('')}
 <h4>Modes de combat</h4><p><small>Manuel · Semi-automatique (touche G : les frappes partent seules, vous gardez le reste) · Automatique (touche X, grade maximum Épique) · Vitesse x1, x2, x4 (touche B).</small></p>`;
     } else if (tab === 'bag') {
       const cells = []; for (let i = 0; i < 24; i++) { const it = D.inv[i]; cells.push(it ? `<button class="cell${i === this.sel ? ' sel' : ''}" data-do="pick" data-i="${i}" style="border-color:${RARITY[it.rar].color}"><span>${SLOT_LABEL[it.slot]}</span><b style="color:${RARITY[it.rar].color}">${it.power}</b></button>` : '<i class="cell"></i>'); }
@@ -84,14 +84,14 @@ ${D.lyra ? '' : '<h4>À découvrir</h4><p><small>Une mage attend près du puits 
     } else if (tab === 'map') {
       h = `<h3>Carte · Val d'Aurore</h3>${R.inside ? '<canvas id="mm-big" width="640" height="640"></canvas><p class="legend"><i style="background:#ffe9b0"></i>vous <i style="background:#c8a0ff"></i>Lyra <i style="background:#ffd040"></i>doyenne, quête <i style="background:#3af0ff"></i>portail <i style="background:#ff5a5a"></i>monstres</p>' : '<p>Vous êtes dans la Cité oubliée. La carte couvre le Val d\'Aurore : franchissez le portail pour y revenir.</p>'}`;
     } else if (tab === 'team') {
-      h = `<h3>Équipe</h3><div class="card"><b class="av">${CLASS.name[0]}</b><div><b>${esc(this.getName())}</b><small>${CLASS.name} · niveau ${d.level} · mêlée</small></div></div>
+      h = `<h3>Équipe</h3><div class="card"><b class="av">${this.realm.cls.name[0]}</b><div><b>${esc(this.getName())}</b><small>${this.realm.cls.name} · niveau ${d.level} · ${this.realm.cls.role}</small></div></div>
 ${D.lyra ? `<div class="card"><b class="av ly">L</b><div><b>Lyra</b><small>Mage · niveau ${d.level} · ${Math.ceil(L.hp)}/${L.max} PV${L.ko ? ' · à terre' : ''}</small><small>Trait d'arcane : attaque à distance toutes les 1,7 s. Soin : rend 25 % de vos points de vie quand vous passez sous la moitié (toutes les 12 s). Elle garde ses distances, mais un coup lourd qui balaie large peut la mettre à terre jusqu'à la fin du combat.</small></div></div>`
         : '<div class="card off"><b class="av ly">?</b><div><b>Place libre</b><small>Une mage attend près du puits du hameau : parlez-lui pour qu\'elle rejoigne l\'équipe.</small></div></div>'}
 <div class="card off"><b class="av">+</b><div><b>Place verrouillée</b><small>D'autres partenaires rejoindront l'équipe dans les prochaines régions.</small></div></div>`;
     } else if (tab === 'social') {
       const s = this.social; h = `<h3>Social</h3><div class="sub">${[['chat', 'Discussion'], ['group', 'Groupe'], ['guild', 'Guilde']].map(([k, l]) => `<button data-soc="${k}" class="${s === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       if (s === 'chat') h += `<div id="mm-chat">${this.lines.map((l) => `<p class="${l.kind}"><time>${l.time}</time> ${esc(l.text)}</p>`).join('')}</div><div class="say"><input id="mm-say" maxlength="160" placeholder="Écrire un message…" autocomplete="off"><button data-do="say">Envoyer</button></div><p><small>Canal local uniquement : la discussion entre joueurs arrivera avec le multijoueur.</small></p>`;
-      else if (s === 'group') h += `<div class="card"><b class="av">${CLASS.name[0]}</b><div><b>${esc(this.getName())}</b><small>Chef de groupe</small></div></div>${D.lyra ? '<div class="card"><b class="av ly">L</b><div><b>Lyra</b><small>Partenaire</small></div></div>' : ''}<p><small>Inviter d'autres joueurs dans le groupe sera possible avec le multijoueur, qui n'est pas encore en service.</small></p>`;
+      else if (s === 'group') h += `<div class="card"><b class="av">${this.realm.cls.name[0]}</b><div><b>${esc(this.getName())}</b><small>Chef de groupe</small></div></div>${D.lyra ? '<div class="card"><b class="av ly">L</b><div><b>Lyra</b><small>Partenaire</small></div></div>' : ''}<p><small>Inviter d'autres joueurs dans le groupe sera possible avec le multijoueur, qui n'est pas encore en service.</small></p>`;
       else h += '<p>Vous n\'appartenez à aucune guilde.</p><p><small>Les guildes (création, rangs, coffre, quêtes de guilde) dépendent du multijoueur, qui n\'est pas encore en service. Rien n\'est simulé ici.</small></p>';
     } else {
       h = `<h3>NOVA EHK</h3><div class="menu"><button data-do="resume">Reprendre</button><button data-do="settings">Paramètres</button><button data-do="wardrobe">Apparence et garde-robe</button><button data-do="fullscreen">Plein écran</button><button data-do="respawn">Retour au hameau</button></div>
@@ -126,7 +126,7 @@ ${D.lyra ? `<div class="card"><b class="av ly">L</b><div><b>Lyra</b><small>Mage 
   update(dt) {
     const R = this.realm, c = this.combat, d = c.data, k = this.cache, set = (key, v, f) => { if (k[key] !== v) { k[key] = v; f(v); } }, P = this.plate;
     const fight = c.active, hp = fight ? c.hp : (c.keepHp > 0 ? Math.min(c.maxHp, c.keepHp) : c.maxHp), en = fight ? c.en : c.maxEn;
-    set('name', `${this.getName()} · ${CLASS.name} niv. ${d.level}`, (v) => { P.querySelector('#mm-name').textContent = v; });
+    set('name', `${this.getName()} · ${this.realm.cls.name} niv. ${d.level}`, (v) => { P.querySelector('#mm-name').textContent = v; });
     set('hp', Math.ceil(hp) + ' / ' + c.maxHp, (v) => { P.querySelector('.hp u').textContent = v; P.querySelector('.hp em').style.width = Math.max(0, hp / c.maxHp * 100) + '%'; });
     set('mp', Math.floor(en) + ' / ' + c.maxEn, (v) => { P.querySelector('.mp u').textContent = v; P.querySelector('.mp em').style.width = Math.max(0, en / c.maxEn * 100) + '%'; });
     set('xp', Math.round(d.xp / (d.level * 100) * 100), (v) => { P.querySelector('.xp em').style.width = Math.min(100, v) + '%'; });

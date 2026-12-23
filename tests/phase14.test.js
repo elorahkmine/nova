@@ -21,7 +21,7 @@ const ok = (name, cond, extra = '') => { console.log((cond ? 'OK   ' : 'ECHEC') 
   const open = async (viewport, mobile) => { const ctx = await browser.newContext({ viewport, hasTouch: mobile, isMobile: mobile, deviceScaleFactor: 1 }); const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push('ERR ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/GPU stall/.test(m.text())) errors.push(m.text().slice(0, 200)); });
     await page.addInitScript(() => { if (!localStorage.getItem('nova.settings')) localStorage.setItem('nova.settings', JSON.stringify({ profile: 'balanced' })); });
-    await page.goto(url); await page.waitForFunction(() => window.NOVA && !document.getElementById('hud').hidden, null, { timeout: 180000 }); return { ctx, page }; };
+    await page.goto(url + '?jeu'); await page.waitForFunction(() => window.NOVA && !document.getElementById('hud').hidden, null, { timeout: 180000 }); return { ctx, page }; };
   let { ctx, page } = await open({ width: 844, height: 390 }, true);
   const E = (f, a) => page.evaluate(f, a), W = (f, a) => page.waitForFunction(f, a, { timeout: 60000 });
   const shot = async (n) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: path.join(SHOTS, '14-' + n + '.png') }); } };
@@ -30,8 +30,8 @@ const ok = (name, cond, extra = '') => { console.log((cond ? 'OK   ' : 'ECHEC') 
   // --- 1. arrivée : version, interface présente
   const s0 = await E(() => { const v = (id) => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; };
     return { v: NOVA.version, realm: document.getElementById('hud').classList.contains('realm'), plate: v('mm-plate'), mini: v('mm-mini'), bar: document.querySelectorAll('#mm-bar button').length, name: document.getElementById('mm-name').textContent, hp: document.querySelector('#mm-plate .hp u').textContent, mp: document.querySelector('#mm-plate .mp u').textContent, cols: NOVA.realm.cols.length }; });
-  ok('version 0.12.0, arrivée dans le Val d\'Aurore', s0.v === '0.12.0' && s0.realm, s0.v);
-  ok('plaque du héros (nom, classe, vie, mana), minimap et barre de sept menus affichées', s0.plate && s0.mini && s0.bar === 7 && /Guerrier niv\. 1/.test(s0.name) && s0.hp === '100 / 100' && /^100 \/ 100$/.test(s0.mp), JSON.stringify(s0));
+  ok('version 0.12.0 ou suivante, arrivée dans le Val d\'Aurore', /^0\.1[2-9]\./.test(s0.v) && s0.realm, s0.v);
+  ok('plaque du héros (nom, classe, vie, mana), minimap et barre de sept menus affichées', s0.plate && s0.mini && s0.bar === 7 && /Guerrier niv\. 1/.test(s0.name) && s0.hp === '115 / 115' && /^100 \/ 100$/.test(s0.mp), JSON.stringify(s0));
   await shot('hameau');
 
   // --- 2. collisions : on tente de traverser chaque obstacle du val depuis huit directions, en courant et en sautant

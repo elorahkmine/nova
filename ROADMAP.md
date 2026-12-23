@@ -143,3 +143,10 @@ Fait : collisions du val (243 obstacles, monstres et partenaire compris), interf
 3. Premier donjon instancié et boss à mécaniques ; monstres plus détaillés.
 4. Multijoueur réel (comptes, déplacements synchronisés, discussion, groupes) — nécessite un service en ligne gratuit, à valider par le propriétaire.
 5. Guildes, commerce, montures, téléportation, deuxième région (Monts de Givre).
+
+## 0.13.0 — accueil et création du héros (décembre 2026)
+
+Fait : écran d'accueil, création du héros (apparence, classe, récapitulatif), plusieurs héros (six au plus), cinq classes aux statistiques, portées, armes et noms de compétences distincts, équipement visible (épaulières, ceinture, cape, coiffe), introduction, tutoriel en quatre étapes, trois habitants, thème musical. L'ancienne ville est retirée du jeu (code conservé, archive `archive-v0.12.0`).
+
+Reste à faire sur ce chantier : ne plus charger l'ancienne ville en mémoire au démarrage ; compétences propres à chaque classe (au-delà des statistiques et de la portée) ; vêtements et armures modelés en volume ; visages plus détaillés ; comptes en ligne avec le multijoueur.
+

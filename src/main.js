@@ -25,6 +25,9 @@ import { Combat } from './combat/Combat.js';
 import { Activities } from './world/Activities.js';
 import { Realm } from './realm/Realm.js';
 import { Mmo } from './ui/Mmo.js';
+import { Title } from './ui/Title.js';
+import { applyGear, updateGear } from './character/Gear.js';
+import { classOf, normalizeKit } from './realm/Classes.js';
 
 // Assemblage des modules. Aucun module ne dépend de main.js : ils communiquent par leurs
 // interfaces publiques et par le bus d'événements.
@@ -80,7 +83,7 @@ async function boot() {
   let clock = START_CLOCK;
   let driving = null;                   // véhicule conduit, ou null
   const driveTarget = { pos: car.pos, eye: 1.12, camScale: 1.9, eyePos: new THREE.Vector3(), character: { setFirstPerson(on) { character.setFirstPerson(on); setCabinView(on); } } };
-  const tmp = new THREE.Vector3();
+  const tmp = new THREE.Vector3(), V2 = new THREE.Vector3();
 
   let carAsk = true;                    // voiture arrêtée avec un passager : les gestes à deux sont proposés une fois par arrêt
   const enterVehicle = (v) => {
@@ -120,15 +123,24 @@ async function boot() {
     onTravel: (toRealm) => { for (const n of npcs.npcs) n.follow = false; social.close(); if (toRealm && (clock < 7 * 60 || clock > 18 * 60)) clock = 9 * 60; activities.refresh(); } });
   realm.load(rec?.realm);
   if (realm.inside && world.blocked(player.pos)) player.teleport(realm.spawn, Math.PI);      /* un obstacle occupe désormais la place enregistrée : retour au hameau */
-  const startInCity = new URLSearchParams(location.search).get('zone') === 'cite';
-  if (!startInCity && !realm.data.seen) { realm.travel(true, true); clock = 9 * 60; setTimeout(() => ui.hint('Bienvenue au Val d\'Aurore. Parlez à la doyenne Maëlle, près du puits. Le portail mène à la Cité oubliée.', 9000), 1500); }
+  // L'ancienne ville n'est plus un lieu du jeu : toute partie se déroule dans le val. (?zone=cite reste un accès technique pour les anciens tests.)
+  const query = new URLSearchParams(location.search), startInCity = query.get('zone') === 'cite';
+  let resume = false; try { resume = sessionStorage.getItem('nova.enter') === '1'; sessionStorage.removeItem('nova.enter'); } catch { /* stockage indisponible */ }
+  const skipTitle = startInCity || resume || query.has('jeu');
+  const firstVisit = !realm.data.seen;
+  if (!startInCity && !realm.inside) { realm.travel(true, true); clock = 9 * 60; }
+  // héros : classe, équipement visible, date de création (absent des sauvegardes d'avant la 0.13.0, qui restent valables)
+  let hero = rec?.hero && typeof rec.hero === 'object' ? { cls: classOf(rec.hero.cls).id, kit: normalizeKit(rec.hero.kit), created: rec.hero.created || 0, intro: rec.hero.intro !== false } : null;
+  if (hero) realm.setClass(hero.cls);
+  let title = null, previewKit = null, previewCls = null;
+  const dressHero = () => { const kit = title?.open && previewKit ? previewKit : hero?.kit, cls = title?.open && previewCls ? previewCls : realm.data.cls; applyGear(character, kit || null, { shield: !!kit && cls === 'paladin', shadows: profile.shadows, tunic: kit ? kit.tunique || look.parts.top.color : null }); };
   if (rec?.social && Number.isInteger(rec.social.follow) && npcs.npcs[rec.social.follow]) npcs.npcs[rec.social.follow].follow = true;
   if (rec?.home?.mood) world.home.setMood(rec.home.mood);            // ambiance lumineuse du logement
   // --- apparence, tenues et personnages (chaque personnage = une sauvegarde indépendante) ---
   let look = normalizeLook(rec?.look), outfits = Array.isArray(rec?.outfits) ? rec.outfits.filter((o) => o && typeof o === 'object' && o.parts && typeof o.parts === 'object').slice(0, 8) : [], charName = rec?.name || 'Personnage';
   let bare = false;                                               // vestiaire, onglet lingerie : aperçu sans la tenue (rien n'est enregistré)
   const shown = () => { if (!bare) return look; const b = normalizeLook(look); b.outfit.id = ''; for (const k in b.parts) b.parts[k].cut = 'aucun'; return b; };
-  const setLook = (l) => {
+  let setLook = (l) => {
     look = normalizeLook(l);
     if (character.applyLook && character.applyLook(shown())) return;
     if (!HumanAssets.ready) return;
@@ -137,6 +149,7 @@ async function boot() {
     character.root.position.copy(old.root.position); character.root.rotation.y = old.root.rotation.y;
     gfx.scene.remove(old.root); old.dispose?.(); player.character = character;
   };
+  { const base = setLook; setLook = (l) => { base(l); dressHero(); }; }
   setLook(look);
   const show = { yaw: 0, camYaw: 0, view: 'corps', zoom: 1, place: null };   // place : dressing ou miroir d'où le vestiaire a été ouvert
   // le personnage est décalé à gauche de l'écran (le panneau est à droite) : il se tourne vers la caméra, pas vers l'axe de visée
@@ -188,9 +201,47 @@ async function boot() {
     const p = combat.back ? combat.back.pos : driving ? driving.exitSpot() : show.back || player.pos;   // vestiaire ouvert au dressing : on enregistre la place d'origine            // au volant : on enregistre la position à pied équivalente
     return { name: charName, look, outfits, position: { x: p.x, y: p.y, z: p.z }, yaw: player.yaw, camYaw: rig.yaw, cameraMode: rig.mode, clock,
       vehicle: { x: car.pos.x, z: car.pos.z, yaw: car.yaw }, home: { mood: world.home.mood },
-      social: { ...social.data, follow: social.companion ? social.companion.id : null }, combat: combat.data, activities: activities.data, realm: realm.data };
+      social: { ...social.data, follow: social.companion ? social.companion.id : null }, combat: combat.data, activities: activities.data, realm: realm.data, ...(hero ? { hero } : {}) };
   };
-  const save = () => saves.save(SLOT, snapshot()).catch((e) => console.warn('[Save]', e));
+  // tant que l'écran d'accueil est ouvert, rien n'est écrit : un héros en cours de création n'écrase jamais une sauvegarde
+  const save = () => (title?.open ? Promise.resolve(false) : saves.save(SLOT, snapshot()).catch((e) => console.warn('[Save]', e)));
+
+  // --- écran d'accueil, création du héros, entrée dans le monde ---
+  const stage = { pos: new THREE.Vector3(realm.spawn.x - 1.5, 0, realm.spawn.z + 12), yaw: Math.PI, t: 0 }, TITLE_CLOCK = 17.6 * 60;
+  const reloadInto = (id) => { try { localStorage.setItem(SLOT_KEY, id); sessionStorage.setItem('nova.enter', '1'); } catch { /* stockage indisponible */ } location.reload(); };
+  const intro = () => new Promise((done) => {
+    const el = document.createElement('div'); el.id = 'intro'; el.innerHTML = '<p></p><small>Toucher pour passer</small>'; document.body.appendChild(el); const p = el.firstChild;
+    const lines = ['Élyndor. Trois âges ont passé depuis la chute d\'Aethel, la cité des machines-mages.', 'Au nord, une tour noire s\'est rallumée. Les bêtes quittent les bois, les sceaux faiblissent.', `Vous êtes ${charName}, ${classOf(realm.data.cls).name.toLowerCase()} sans renom. Votre route commence au hameau d\'Aurore.`];
+    let i = -1, timer = 0, over = false; const end = () => { if (over) return; over = true; clearTimeout(timer); el.classList.add('out'); setTimeout(() => el.remove(), 1300); done(); };
+    const next = () => { i++; if (i >= lines.length) return end(); p.style.opacity = 0; setTimeout(() => { p.textContent = lines[i]; p.style.opacity = 1; }, i ? 450 : 0); timer = setTimeout(next, 4300); };
+    el.addEventListener('click', () => { clearTimeout(timer); next(); }); next();
+  });
+  const enterWorld = async () => {
+    title?.hide(); previewKit = previewCls = null; dressHero(); showLight.visible = false; input.enabled = true; input.reset();
+    if (!startInCity) { rig.pitch = 0.2; }
+    ui.ready();
+    if (hero && !hero.intro) { input.enabled = false; await intro(); input.enabled = true; hero.intro = true; save(); ui.hint(`Bienvenue au hameau d'Aurore, ${charName}. Suivez le tutoriel, en haut à gauche.`, 8000); }
+    else if (firstVisit && !startInCity) ui.hint('Bienvenue au Val d\'Aurore. Parlez à la doyenne Maëlle, près du puits.', 9000);
+  };
+  title = new Title({
+    version: VERSION, click: () => audio.click(),
+    info: async () => { const list = await saves.list().catch(() => []); return { hasSave: !!rec || !!hero, name: charName, cls: realm.data.cls, level: combat.data.level, slot: SLOT, count: list.length }; },
+    list: () => saves.list().catch(() => []),
+    enter: () => enterWorld(),
+    play: (id) => (id === SLOT ? enterWorld() : reloadInto(id)),
+    remove: async (id) => { await saves.remove(id); if (id === SLOT) { const rest = await saves.list().catch(() => []); try { localStorage.setItem(SLOT_KEY, rest[0]?.id || 'slot-' + Date.now().toString(36)); } catch { /* stockage indisponible */ } location.reload(); await new Promise(() => {}); } },
+    settings: (which) => { if (document.getElementById('settings').hidden) document.getElementById('btn-settings').click(); const p = document.getElementById('settings'); p.scrollTop = which === 'gfx' ? 0 : p.querySelectorAll('h3')[1]?.offsetTop - 8 || 0; },
+    rotate: (d) => { stage.yaw += d; },
+    preview: (l, kit, cls) => { previewKit = kit; previewCls = cls; realm.setClass(cls); setLook(l); },
+    restore: () => { previewKit = previewCls = null; realm.setClass(hero?.cls || rec?.realm?.cls || 'guerrier'); setLook(rec?.look); stage.yaw = Math.PI; },
+    create: async ({ name, look: l, cls, kit }) => {
+      const data = { name, look: normalizeLook(l), outfits: [], hero: { cls, kit, created: Date.now(), intro: false }, position: { x: realm.spawn.x, y: 0, z: realm.spawn.z }, yaw: Math.PI, camYaw: Math.PI, cameraMode: 'third', clock: 9 * 60, realm: { seen: true, cls, tuto: 0 } };
+      if (rec && saves.available) { const id = 'slot-' + Date.now().toString(36); await saves.create(id, data); reloadInto(id); return new Promise(() => {}); }
+      // première partie sur cet appareil : tous les systèmes sont neufs, le héros entre directement
+      charName = name; hero = data.hero; previewKit = previewCls = null; realm.setClass(cls); realm.data.tuto = 0; realm.data.seen = true; setLook(data.look); clock = 9 * 60; player.teleport(realm.spawn, Math.PI); rig.yaw = Math.PI; realm.refresh();
+      await enterWorld(); save();
+    },
+  });
   setInterval(save, 5000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   addEventListener('pagehide', save);
@@ -218,7 +269,17 @@ async function boot() {
     input.update();
     const act = input.consumeAct();
     let focus;
-    if (wardrobe.open) {                                             // vestiaire : le jeu continue autour, le personnage pose
+    if (title.open) {                                                // écran d'accueil : le héros pose devant le hameau, la caméra flâne ou cadre le personnage
+      stage.t += dt; character.root.position.copy(stage.pos); character.root.rotation.y = stage.yaw + (title.mode === 'creator' ? lead() : 0); character.setFirstPerson(false); character.update(dt, { speed: 0, onGround: true });
+      input.consumeJump(); input.consumeCrouch(); input.consumeLook(); ui.action(null); const cam = gfx.camera, sp = stage.pos;
+      if (title.mode === 'creator') {
+        const eyeH = character.eyeHeight ?? 1.66, [d, h] = title.view === 'visage' ? [0.75, eyeH - 0.04] : [2.75, eyeH * 0.56], off = d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect * 0.5;
+        tmp.set(sp.x + off, sp.y + h, sp.z + d); if (cam.position.distanceTo(tmp) > 25) cam.position.copy(tmp); else cam.position.lerp(tmp, Math.min(1, dt * 6)); cam.rotation.set(-0.03, 0, 0, 'YXZ');
+        showLight.visible = true; showLight.intensity = 7; showLight.position.set(sp.x - 0.9, sp.y + 2.2, sp.z + 1.8);
+      } else { const a = Math.sin(stage.t * 0.045) * 0.5; showLight.visible = false; stage.yaw += (Math.PI - stage.yaw) * Math.min(1, dt * 3);
+        tmp.set(sp.x + 2.6 + Math.sin(a) * 5, 2.1 + Math.sin(stage.t * 0.07) * 0.5, sp.z + 6.5 + Math.cos(a) * 2); if (cam.position.distanceTo(tmp) > 25) cam.position.copy(tmp); else cam.position.lerp(tmp, Math.min(1, dt * 1.5)); V2.set(sp.x - 1.5, 3.4, sp.z - 20); cam.lookAt(V2); }
+      focus = sp;
+    } else if (wardrobe.open) {                                             // vestiaire : le jeu continue autour, le personnage pose
       character.root.position.copy(player.pos); character.root.rotation.y = show.yaw;
       character.setFirstPerson(false); character.update(dt, { speed: 0, onGround: true });
       input.consumeJump(); input.consumeCrouch(); input.consumeLook(); ui.action(null);
@@ -288,19 +349,21 @@ async function boot() {
     npcs.update(dt, player.pos, t);
     social.update(dt, driving);
     if (!activities.dancing) activities.update(dt, input, driving); activities.refresh();
-    realm.night = sky.night || 0; realm.update(dt, t, wardrobe.open || !!driving || social.busy || mmo.open); mmo.update(dt);
+    realm.night = sky.night || 0; if (title.open) { realm.wet = false; realm.rain = 0; }
+    realm.update(dt, t, title.open || wardrobe.open || !!driving || social.busy || mmo.open); mmo.update(dt);
     sky.setRealm(realm.inside); sky.rain = realm.rain; sky.uniforms.uTime.value = t;
     world.update(t, dt, player.pos);
     clock = (clock + dt * CLOCK_RATE) % 1440;
-    sky.update(clock, focus, camPos);
+    sky.update(title.open ? TITLE_CLOCK : clock, focus, camPos);
     weather.update(t, camPos, dt, indoor, realm.inside ? realm.rain : 1);
     gfx.soft = world.home.inside(camPos);                              // chez soi : halo réduit, les murs clairs ne rayonnent pas
     audio.update(dt, { rain: weather.intensity, indoor: indoor ? 1 : 0, inBar: world.bar.inside(camPos) ? 1 : 0, barDist: camPos.distanceTo(world.bar.door),
-      doorOpen: world.barDoor.open, driving: !!driving, speed: driving ? driving.speed : 0, night: sky.night });
+      doorOpen: world.barDoor.open, driving: !!driving, speed: driving ? driving.speed : 0, night: sky.night, realm: realm.inside, theme: title.open ? 'title' : realm.inside ? 'realm' : null });
     const text = String(Math.floor(clock / 60)).padStart(2, '0') + ':' + String(Math.floor(clock % 60)).padStart(2, '0');
     if (text !== lastClock) ui.clock(lastClock = text);
     gfx.night = sky.night;
     if (studioHidden) { gfx.scene.fog.density = 0; for (const o of gfx.scene.children) if (o.visible && o !== studio && o !== character.root && o !== showLight) { o.visible = false; studioHidden.push(o); } }   /* rien ne revient devant le personnage tant que l'aperçu est ouvert (ciel, passants, pluie…) */                      // studio : ni brume ni décor
+    updateGear(character, dt, player.speed || 0);
     gfx.render();
   });
 
@@ -324,12 +387,13 @@ async function boot() {
   };
 
   // crochet de test / débogage
-  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions, social, combat, activities, realm, mmo, weather,
+  window.NOVA = { version: VERSION, wardrobe, get look() { return look; }, get slot() { return SLOT; }, player, rig, input, world, settings, loop, gfx, save, profileName, sky, npcs, car, audio, interactions, social, combat, activities, realm, mmo, weather, title, stage, get hero() { return hero; }, get name() { return charName; },
     get driving() { return driving; }, get clock() { return clock; }, set clock(v) { clock = v; } };
 
   ui.progress(1, 'Prêt');
+  dressHero();
   loop.start();
-  ui.ready();
+  if (skipTitle) await enterWorld(); else { document.getElementById('loading').hidden = true; input.enabled = false; await title.show(); }
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('[SW]', e));

@@ -46,6 +46,8 @@ export class AudioManager {
     this.musicFilter = c.createBiquadFilter(); this.musicFilter.type = 'lowpass'; this.musicFilter.frequency.value = 400;
     this.musicGain = g(0, this.bus.music); this.musicFilter.connect(this.musicGain);
     this.nextBeat = c.currentTime + 0.1; this.beat = 0;
+    // thème du monde (écran-titre, Val d'Aurore) : harpe et nappes, entièrement synthétisées
+    this.themeGain = g(0, this.bus.music); this.themeNext = c.currentTime + 0.2; this.themeBeat = 0;
   }
 
   applyVolumes() {
@@ -86,7 +88,8 @@ export class AudioManager {
     const cabin = state.driving ? 0.5 : 0, muffle = Math.max(state.indoor, cabin);
     set(this.rainGain.gain, state.rain * (0.24 - 0.17 * muffle));
     set(this.rainLow.frequency, 9000 - 8200 * muffle);
-    set(this.cityGain.gain, 0.5 * (1 - 0.6 * state.indoor));
+    set(this.cityGain.gain, state.realm ? 0 : 0.5 * (1 - 0.6 * state.indoor));
+    const th = state.theme === 'title' ? 0.55 : state.theme === 'realm' ? 0.2 : 0; set(this.themeGain.gain, th, 0.6); if (th > 0) this.fantasy(state.theme === 'title'); else this.themeNext = Math.max(this.themeNext, t + 0.05);
     const sp = Math.abs(state.speed || 0);
     set(this.engineGain.gain, state.driving ? 0.07 + Math.min(0.09, sp * 0.006) : 0, 0.1);
     set(this.engine.frequency, 42 + sp * 5.2, 0.08); set(this.engineFilter.frequency, 260 + sp * 55, 0.1);
@@ -96,6 +99,22 @@ export class AudioManager {
     set(this.musicGain.gain, inBar ? 0.5 : near * near * (0.1 + 0.14 * state.doorOpen), 0.25);
     set(this.musicFilter.frequency, inBar ? 9000 : 260 + 1400 * state.doorOpen, 0.25);
     if (near > 0 || inBar) this.sequence(); else this.nextBeat = Math.max(this.nextBeat, t + 0.05);
+  }
+
+  /** Thème du monde : ré mineur, 66 à la noire ; harpe en arpèges, nappe de cordes, basse tenue, cloche sur l'écran-titre. */
+  fantasy(full) {
+    const c = this.ctx, spb = 60 / 66 / 2, hz = (m) => 440 * Math.pow(2, (m - 69) / 12), out = this.themeGain;
+    const CH = [[50, 57, 62, 65, 69], [46, 53, 58, 62, 65], [41, 48, 53, 57, 60], [48, 55, 60, 64, 67]], MEL = [74, 72, 69, 72, 77, 76, 72, 69, 70, 69, 65, 69, 72, 74, 76, 72];
+    while (this.themeNext < c.currentTime + 0.3) {
+      const t = this.themeNext, i = this.themeBeat, bar = Math.floor(i / 8) % 4, ch = CH[bar];
+      const note = (freq, type, att, dur, vol, cutoff) => { const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(); o.type = type; o.frequency.value = freq; f.type = 'lowpass'; f.frequency.value = cutoff;
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(f); f.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05); };
+      if (i % 8 === 0) { note(hz(ch[0] - 12), 'sine', 0.4, spb * 8.2, 0.34, 400); for (const k of [1, 2, 3]) note(hz(ch[k]) * (1 + (k - 2) * 0.002), 'sawtooth', 1.2, spb * 8.4, 0.045, 900); }
+      note(hz(ch[[1, 2, 3, 4, 3, 2, 4, 3][i % 8]] + 12), 'triangle', 0.008, spb * 2.6, 0.11, 2600);
+      if (full && i % 4 === 0 && Math.floor(i / 32) % 2 === 1) note(hz(MEL[Math.floor(i / 4) % 16]), 'sine', 0.05, spb * 4.5, 0.12, 3000);
+      if (full && i % 32 === 0) { note(hz(86), 'sine', 0.005, 3.2, 0.05, 6000); note(hz(98), 'sine', 0.005, 2.4, 0.02, 7000); }
+      this.themeNext += spb; this.themeBeat++;
+    }
   }
 
   /** Boucle générative du bar : 96 BPM, basse, nappe, charleston et arpège en la mineur. */

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { makeCharacter, HumanAssets } from '../character/Human.js';
 import { randomLook } from '../character/Wardrobe.js';
+import { classOf } from './Classes.js';
+import { buildWeapon } from '../character/Gear.js';
 
 // NOVA EHK — première région du monde : le Val d'Aurore (royaume d'Élyndor).
 // Un hameau (zone protégée), trois zones de progression (prairie, bois, ruines technologiques d'Aethel), des monstres présents dans le décor,
@@ -82,11 +84,11 @@ class Monster {
 export class Realm {
   constructor({ scene, world, player, character, combat, rig, hint, audio, shadows, profile, onChange, onTravel }) {
     Object.assign(this, { scene, world, player, character, combat, rig, hint, audio, shadows, profile, onChange: onChange || (() => {}), onTravel: onTravel || (() => {}) });
-    this.data = { seen: false, cls: CLASS.id, inv: [], eq: { arme: null, armure: null, bijou: null }, quest: { i: 0, n: 0, on: false }, kills: 0, golem: false, lyra: false };
+    this.data = { seen: false, cls: CLASS.id, inv: [], eq: { arme: null, armure: null, bijou: null }, quest: { i: 0, n: 0, on: false }, kills: 0, golem: false, lyra: false, tuto: 4 };
     this.rng = Math.random; this.grace = 0; this.zone = null; this.busy = false; this.animated = []; this.cols = []; this.houses = []; this.night = 0; this.rain = 0; this.wet = false; this.wT = 140; this.onUi = null;
-    this.spawn = new THREE.Vector3(C.x + 1.5, 0, C.z + 7); this.cityGate = null;
+    this.spawn = new THREE.Vector3(C.x + 1.5, 0, C.z + 7); this.cityGate = new THREE.Vector3(-4.5, 0.15, 13.5);      /* repère technique dans l'ancienne ville (tests) : plus aucun portail n'y mène */
     this.g = new THREE.Group(); this.g.position.copy(C); scene.add(this.g);
-    this.terrain(); this.village(); this.scenery(); this.ambiance(); this.monstersInit(); this.cityPortal(); this.buildSword(); this.buildLyra(); this.buildUi();
+    this.terrain(); this.village(); this.scenery(); this.ambiance(); this.monstersInit(); this.buildSword(); this.buildLyra(); this.villagers(); this.buildUi(); this.setClass(this.data.cls);
     combat.ext = () => this.bonus();
     if (!this.data.eq.arme) this.data.eq.arme = this.makeItem(1, 0, 'arme', 'Épée d\'apprenti');
   }
@@ -94,12 +96,20 @@ export class Realm {
   // ---------- données ----------
   load(d) {
     if (!d || typeof d !== 'object') return; const D = this.data, it = (o) => (o && typeof o === 'object' && SLOT_NAMES[o.slot] && Number.isFinite(o.power) && RARITY[o.rar] ? { slot: o.slot, name: String(o.name).slice(0, 60), rar: o.rar, power: Math.max(1, Math.round(o.power)), lvl: Math.max(1, Math.floor(o.lvl) || 1) } : null);
-    D.seen = !!d.seen; D.lyra = !!d.lyra; D.kills = Math.max(0, Math.floor(d.kills) || 0); D.golem = !!d.golem;
+    D.seen = !!d.seen; D.lyra = !!d.lyra; if (typeof d.cls === 'string') this.setClass(d.cls); if (Number.isInteger(d.tuto)) D.tuto = Math.min(4, Math.max(0, d.tuto)); D.kills = Math.max(0, Math.floor(d.kills) || 0); D.golem = !!d.golem;
     if (Array.isArray(d.inv)) D.inv = d.inv.map(it).filter(Boolean).slice(0, 24);
     if (d.eq && typeof d.eq === 'object') for (const s in D.eq) { const v = it(d.eq[s]); if (v && v.slot === s) D.eq[s] = v; }
     if (d.quest && typeof d.quest === 'object') D.quest = { i: Math.min(QUESTS.length, Math.max(0, Math.floor(d.quest.i) || 0)), n: Math.max(0, Math.floor(d.quest.n) || 0), on: !!d.quest.on };
     if (D.lyra) this.lyraJoin(true);
     this.refresh();
+  }
+  /** Classe du héros : statistiques de combat, noms des compétences, arme en main. */
+  get cls() { return classOf(this.data.cls); }
+  setClass(id) {
+    const c = classOf(id); this.data.cls = c.id; this.combat.cls = c;
+    const w0 = { epee: 'Épée', baton: 'Bâton', dagues: 'Dagues', arc: 'Arc', masse: 'Masse' }, arme = this.data.eq.arme; if (arme && / d'apprenti$/.test(arme.name)) arme.name = w0[c.weapon] + ' d\'apprenti';
+    if (this.sword?.userData.type !== c.weapon) { this.sword?.removeFromParent(); this.sword = buildWeapon(c.weapon); this.sword.userData.type = c.weapon; if (this.shadows) this.sword.traverse((o) => { if (o.isMesh) o.castShadow = true; }); }
+    this.refresh?.();
   }
   bonus() { const e = this.data.eq; return { dmg: e.arme ? e.arme.power / 100 : 0, hp: e.armure ? e.armure.power * 4 : 0, en: e.bijou ? e.bijou.power / 100 : 0 }; }
   makeItem(lvl, rar, slot, name) {
@@ -166,8 +176,7 @@ export class Realm {
     const well = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.9, 12, 1, true), stone); well.position.y = 0.45; well.material.side = THREE.DoubleSide; const water = new THREE.Mesh(new THREE.CircleGeometry(1.05, 16), new THREE.MeshStandardMaterial({ color: 0x2a5a7a, roughness: 0.1 })); water.rotation.x = -Math.PI / 2; water.position.y = 0.6;
     this.g.add(well, water, box(0.14, 2.3, 0.14, wood, -1.05, 1.15, 0), box(0.14, 2.3, 0.14, wood, 1.05, 1.15, 0), box(2.5, 0.14, 0.9, wood, 0, 2.35, 0)); this.solid(-1.25, -1.25, 1.25, 1.25, 3);
     // portail vers la Cité oubliée (l'ancienne ville de NOVA)
-    this.portalPos = new THREE.Vector3(C.x - 6, 0, C.z + 9); this.portal(this.g, -6, 9, Math.PI * 0.25, 1); for (const k of [-1, 1]) this.solid(-6 + k * 1.2 - 0.32, 9 - k * 1.2 - 0.32, -6 + k * 1.2 + 0.32, 9 - k * 1.2 + 0.32, 4);
-    this.world.interactables.push({ type: 'realm', kind: 'portal', pos: this.portalPos.clone().setY(0.2), radius: 2.6, label: 'Portail · la Cité oubliée' });
+    /* le portail vers l'ancienne ville a été retiré (0.13.0) : le val est le monde de départ */
     // torches
     const n = Math.min(4, this.profile?.lights ?? 2);
     for (const [i, [x, z]] of [[4.5, 4.5], [-4.5, -4.5], [-4.5, 4.5], [4.5, -4.5]].entries()) { this.g.add(box(0.12, 1.9, 0.12, wood, x, 0.95, z)); const f = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffa040 })); f.position.set(x, 2.02, z); this.g.add(f); this.solid(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 2.2);
@@ -247,7 +256,7 @@ export class Realm {
     const p = this.player, foes = this.monsters.filter((o) => o.pack === m.pack && o.respawn <= 0 && o.hp > 0);
     foes.forEach((f, i) => { Object.assign(f, { wait: 0.9 + i * 0.7, wind: 0, stun: 0, dead: 0, guard: 0, heavy: false, goal: null }); });
     const center = V.copy(p.pos).add(m.pos).multiplyScalar(0.5).setY(0).clone();
-    if (!this.combat.engage({ center, radius: 15, foes, labels: CLASS.labels, reward: (win, g) => this.reward(win, g, foes), end: (st) => this.endFight(st, foes),
+    if (!this.combat.engage({ center, radius: 15, foes, labels: this.cls.labels, reward: (win, g) => this.reward(win, g, foes), end: (st) => this.endFight(st, foes),
       fix: (e) => this.push(e.pos, e.type === 'golem' ? 0.95 : 0.42), strike: (e) => this.lyraHit(e) })) return;
     this.onUi?.('close'); this.audio?.click?.();
     if (!this.told) { this.told = true; this.hint('Frappe J · Fendoir K · Roulade Espace · Garde Q · Tourbillon R · Souffle T · Semi G · Auto X', 7000); }
@@ -279,10 +288,11 @@ export class Realm {
     if (it.kind === 'portal') this.travel(false);
     else if (it.kind === 'portal-city') this.travel(true);
     else if (it.kind === 'seal') this.hint('Le sceau du col du Nord résiste. Au-delà : les Monts de Givre (prochaine région).', 5000);
+    else if (it.kind === 'folk') { const f = this.folk[it.who]; f.c.gesture?.('Idle_Talking_Loop'); this.hint(`${f.v.name.split(' · ')[0]} : « ${f.v.lines[f.i++ % f.v.lines.length]} »`, 8000); }
     else if (it.kind === 'lyra') { this.lyraJoin(false); this.onChange(); }
     else if (it.kind === 'elder') { const q = QUESTS[D.quest.i]; this.elder.gesture?.('Idle_Talking_Loop');
       if (!q) this.hint('Doyenne Maëlle : « Le val vous doit la paix. Le sceau du col du Nord faiblit… préparez-vous. »', 6000);
-      else if (!D.quest.on) { D.quest.on = true; D.quest.n = 0; this.hint('Doyenne Maëlle : « ' + q.ask + ' »', 8000); }
+      else if (!D.quest.on) { D.quest.on = true; D.quest.n = 0; this.tutoEvent('quest'); this.hint('Doyenne Maëlle : « ' + q.ask + ' »', 8000); }
       else if (D.quest.n >= q.n) { const item = this.makeItem(Math.max(1, this.combat.data.level), q.item[1], q.item[0]); this.combat.data.credits += q.gold; const up = this.gainXp(q.xp), note = this.give(item);
         D.quest = { i: D.quest.i + 1, n: 0, on: false }; this.hint(`Quête accomplie : +${q.xp} XP · +${q.gold} crédits · ${RARITY[item.rar].name} : ${item.name}${note}${up}`, 8000); }
       else this.hint(`Doyenne Maëlle : « ${q.ask} » (${D.quest.n}/${q.n})`, 6000);
@@ -392,17 +402,27 @@ export class Realm {
   }
 
   // ---------- interface ----------
-  buildSword() {
-    const s = this.sword = new THREE.Group(), steel = std(0xe4e8f0, { metalness: 0.55, roughness: 0.3, emissive: 0x30343c }), gold = std(0xb08a3a, { metalness: 0.8, roughness: 0.4 });
-    s.add(box(0.075, 0.78, 0.016, steel, 0, 0.51, 0), box(0.24, 0.035, 0.05, gold, 0, 0.11, 0), box(0.03, 0.18, 0.03, std(0x3a2a1c), 0, 0.01, 0), box(0.05, 0.05, 0.05, gold, 0, -0.1, 0));
-    if (this.shadows) s.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    this.swordTune = { pos: [0, 0.08, 0.03], rot: [0, 0, 0] };
+  buildSword() { this.sword = null; this.swordTune = { pos: [0, 0.08, 0.03], rot: [0, 0, 0] }; }
+  /** Habitants du hameau : ils parlent, donnent des repères et des conseils. */
+  villagers() {
+    const W = [
+      { id: 'borin', name: 'Borin · forgeron', x: -6.2, z: 9.2, yaw: 2.3, sex: 'm', outfit: ['male_work01', '#8a7a6a'], hair: '#5a3420', lines: ['Une lame émoussée ne pardonne pas. Équipez ce que vous trouvez : ouvrez votre sac, touchez l\'objet, puis « Équiper ».', 'Les raretés ? Commun, Rare, Épique, Légendaire, Mythique. Plus c\'est rare, plus ça frappe fort.', 'Ma forge rouvrira bientôt. Rapportez-moi du minerai des ruines, et nous verrons.'] },
+      { id: 'ysolde', name: 'Ysolde · marchande', x: 8.4, z: -2.6, yaw: -1.4, sex: 'f', outfit: ['female_casual01', '#b06a4a'], hair: '#9a2a20', lines: ['Bienvenue au hameau d\'Aurore ! Vendez vos trouvailles depuis votre sac : touchez l\'objet, puis « Vendre ».', 'Les routes ne sont plus sûres. On parle d\'une tour noire, au nord, qui s\'éveille la nuit.', 'Mon étal ouvrira quand les caravanes repasseront le col.'] },
+      { id: 'theo', name: 'Théo · garde', x: 4.6, z: 13.4, yaw: 3.0, sex: 'm', outfit: ['male_casual05', '#4a5a7a'], hair: '#141018', lines: ['Au sud, la prairie : des gelées, faciles. À l\'ouest, le bois et ses loups. À l\'est, les ruines… n\'y allez pas seul.', 'En combat : attaquez, esquivez les coups lourds, parez les autres. Le mode SEMI frappe pour vous.', 'Une mage, Lyra, attend près du puits. Elle se bat bien : proposez-lui de vous accompagner.'] },
+    ];
+    this.folk = [];
+    for (const v of W) { const look = HumanAssets.ready ? randomLook(lcg(v.id.length * 977 + v.x * 13), v.sex) : undefined; if (look) { look.outfit = { id: v.outfit[0], color: v.outfit[1] }; look.footwear = { id: 'shoes03', color: '#6a5a4a' }; look.hairColor = v.hair; }
+      const c = makeCharacter(this.scene, look, { shadows: this.shadows, detail: false }); c.root.position.set(C.x + v.x, 0, C.z + v.z); c.root.rotation.y = v.yaw; this.solid(v.x - 0.3, v.z - 0.3, v.x + 0.3, v.z + 0.3, 1.8); this.folk.push({ c, v, i: 0 });
+      this.world.interactables.push({ type: 'realm', kind: 'folk', who: this.folk.length - 1, pos: new THREE.Vector3(C.x + v.x - Math.sin(v.yaw) * 0.9, 0.2, C.z + v.z - Math.cos(v.yaw) * 0.9), radius: 2.2, label: v.name }); }
   }
+  /** Tutoriel discret : une consigne à la fois, validée par l'action elle-même. */
+  tutoText() { return ['Tutoriel · Déplacez-vous : manette à gauche (ou ZQSD), regard à droite (ou souris)', 'Tutoriel · Approchez la doyenne Maëlle, près du puits, puis touchez le bouton d\'action (ou E)', 'Tutoriel · Ouvrez votre sac : bouton « Sac » en bas (ou touche I)', 'Tutoriel · Gagnez la prairie, au sud, et affrontez une gelée'][this.data.tuto] || ''; }
+  tutoEvent(ev) { const D = this.data, ok = { 0: 'move', 1: 'quest', 2: 'bag', 3: 'kill' }[D.tuto]; if (ok !== ev) return; D.tuto++; if (D.tuto >= 4) this.hint('Tutoriel terminé. Le val est à vous : suivez les quêtes de la doyenne.', 6000); this.refresh(); this.onChange(); }
   buildUi() {
     const hud = document.getElementById('hud'), mk = (tag, id, parent = hud) => { const e = document.createElement(tag); e.id = id; parent.appendChild(e); return e; };
     this.fade = mk('div', 'fade', document.body); this.banner = mk('div', 'zone'); this.questEl = mk('div', 'quest'); this.questEl.hidden = true;
   }
-  questText() { const D = this.data, q = QUESTS[D.quest.i]; return !this.inside ? '' : !q ? 'Val d\'Aurore pacifié · le col du Nord s\'ouvrira bientôt' : !D.quest.on ? 'Parlez à la doyenne Maëlle, au hameau' : D.quest.n >= q.n ? 'Quête accomplie : retournez voir la doyenne Maëlle' : `${q.text} · ${D.quest.n}/${q.n}`; }
+  questText() { const D = this.data, q = QUESTS[D.quest.i]; if (this.inside && D.tuto < 4) return this.tutoText(); return !this.inside ? '' : !q ? 'Val d\'Aurore pacifié · le col du Nord s\'ouvrira bientôt' : !D.quest.on ? 'Parlez à la doyenne Maëlle, au hameau' : D.quest.n >= q.n ? 'Quête accomplie : retournez voir la doyenne Maëlle' : `${q.text} · ${D.quest.n}/${q.n}`; }
   refresh() {
     const D = this.data, q = QUESTS[D.quest.i], qt = this.questText();
     if (this._qt !== qt) { this.questEl.textContent = this._qt = qt; this.questEl.hidden = !qt; }
@@ -415,11 +435,12 @@ export class Realm {
     const p = this.player, inside = this.inside, ch = this.character(), hb = ch.bones?.hand_r;
     if (this._in !== inside) { this._in = inside; document.getElementById('hud').classList.toggle('realm', inside); this.g.visible = inside;      /* loin du val, son décor n'est pas dessiné */ this.refresh(); if (!inside) this.banner.classList.remove('on'); }
     // l'épée du guerrier : portée dans la région, rangée ailleurs
-    if (inside && hb) this.hold(this.sword, hb, this.swordTune); else if (this.sword.parent) this.sword.removeFromParent();
+    if (this.sword) { if (inside && hb) this.hold(this.sword, hb, this.swordTune); else if (this.sword.parent) this.sword.removeFromParent(); if (this.sword.userData.orb) this.sword.userData.orb.rotation.y = t * 2; }
+    if (this.data.tuto < 4) { if (this.data.tuto === 0) { if (!this._t0) this._t0 = p.pos.clone(); else if (this._t0.distanceTo(p.pos) > 4) this.tutoEvent('move'); } else if (this.data.tuto === 1 && this.data.quest.on) this.tutoEvent('quest'); else if (this.data.tuto === 3 && this.data.kills > 0) this.tutoEvent('kill'); }
     // météo du val : de longues éclaircies, des averses passagères
     this.wT -= dt; if (this.wT <= 0) { this.wet = !this.wet; this.wT = this.wet ? 60 + Math.random() * 50 : 150 + Math.random() * 160; } this.rain += ((this.wet ? 1 : 0) - this.rain) * Math.min(1, dt * 0.07);
     if (this.winMat) this.winMat.emissiveIntensity = 0.25 + this.night * 1.5;
-    this.elder.update(dt, { speed: 0, onGround: true });
+    this.elder.update(dt, { speed: 0, onGround: true }); if (inside) for (const f of this.folk) f.c.update(dt, { speed: 0, onGround: true });
     for (const f of this.animated) f(t);
     if (!inside) return;
     const fighting = this.combat.active ? this.combat.enemies : null;

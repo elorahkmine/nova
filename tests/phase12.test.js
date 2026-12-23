@@ -24,7 +24,7 @@ const ok = (name, cond, extra = '') => { console.log((cond ? 'OK   ' : 'ECHEC') 
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/GPU stall/.test(m.text())) errors.push(m.text()); });
   await page.addInitScript(() => { if (!localStorage.getItem('nova.settings')) localStorage.setItem('nova.settings', JSON.stringify({ profile: 'balanced' })); });
-  const boot = async () => { await page.goto(url); await page.waitForFunction(() => window.NOVA && !document.getElementById('hud').hidden, null, { timeout: 180000 }); };
+  const boot = async () => { await page.goto(url + '?jeu'); await page.waitForFunction(() => window.NOVA && !document.getElementById('hud').hidden, null, { timeout: 180000 }); };
   await boot();
   const E = (fn, arg) => page.evaluate(fn, arg), W = (f, a) => page.waitForFunction(f, a, { timeout: 120000, polling: 50 }).catch(async (e) => { console.log('ATTENTE ECHOUEE', String(f).slice(0, 120), errors.slice(0, 3), await page.evaluate(() => JSON.stringify({ act: document.getElementById('btn-act').textContent, cur: NOVA.interactions.current?.kind || NOVA.interactions.current?.type, fwd: NOVA.rig.forward, p: NOVA.player.pos.toArray(), combat: NOVA.combat.active, busy: NOVA.social.busy, hud: document.getElementById('hud').className }))); throw e; });
   const shot = async (n) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: path.join(SHOTS, `12-${n}.png`) }); } };
@@ -121,13 +121,8 @@ const ok = (name, cond, extra = '') => { console.log((cond ? 'OK   ' : 'ECHEC') 
   await E(() => { NOVA.realm.grace = 99; NOVA.realm.monsters[13].respawn = 0.05; }); await W(() => NOVA.realm.monsters[13].respawn <= 0 && NOVA.realm.monsters[13].c.root.visible);
   ok('les monstres vaincus réapparaissent', await E(() => { const m = NOVA.realm.monsters[13]; return m.hp === m.max; }));
 
-  // --- 8. portail : la Cité oubliée (l'ancienne ville) et retour
-  await E(() => { const p = NOVA.realm.portalPos; NOVA.realm.grace = 99; NOVA.player.teleport({ x: p.x + 1.2, y: 0, z: p.z + 1.2 }, 0); NOVA.rig.yaw = 0; }); await W(() => /Cité oubliée/.test(document.getElementById('btn-act').textContent));
-  await act(); await W(() => !NOVA.realm.inside && !NOVA.realm.busy); await page.waitForTimeout(900); await shot('cite');
-  const ct = await E(() => { const p = NOVA.player.pos; return { x: p.x, z: p.z, blocked: NOVA.world.blocked(p), sword: !!NOVA.realm.sword.parent, quest: document.getElementById('quest').hidden, car: !!NOVA.car, npcs: NOVA.npcs.npcs.length }; });
-  ok('portail : arrivée dans l\'ancienne ville, intacte (voiture, passants), épée rangée', Math.abs(ct.x) < 30 && Math.abs(ct.z) < 30 && !ct.blocked && !ct.sword && ct.quest && ct.car && ct.npcs > 0, JSON.stringify(ct));
-  await E(() => { const s = NOVA.realm.cityGate; NOVA.player.teleport({ x: s.x, y: 0, z: s.z + 1.5 }, 0); NOVA.rig.yaw = 0; }); await W(() => /Val d'Aurore/.test(document.getElementById('btn-act').textContent)); await act(); await W(() => NOVA.realm.inside && !NOVA.realm.busy);
-  ok('portail de la ville : retour au Val d\'Aurore', await E(() => NOVA.realm.inside && !!NOVA.realm.data.seen));
+  // --- 8. l'ancienne ville n'est plus un lieu du jeu (0.13.0) : aucun portail n'y mène
+  ok('le portail vers l\'ancienne ville a disparu du val', await E(() => !NOVA.world.interactables.some((it) => it.type === 'realm' && /portal/.test(it.kind)) && NOVA.realm.inside));
 
   // --- 9. sauvegarde
   const norm = (o) => JSON.stringify(o, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));

@@ -64,7 +64,7 @@ export class SaveManager {
   async list() {
     if (!this.available) return [];
     const all = await new Promise((res, rej) => { const r = this.db.transaction(STORE, 'readonly').objectStore(STORE).getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => rej(r.error); });
-    return all.filter((r) => r.schema === SCHEMA).map((r) => ({ id: r.id, name: r.name || 'Personnage', updatedAt: r.updatedAt, sex: r.look?.sex || 'm' })).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+    return all.filter((r) => r.schema === SCHEMA).map((r) => ({ id: r.id, name: r.name || 'Personnage', updatedAt: r.updatedAt, sex: r.look?.sex || 'm', cls: r.hero?.cls || r.realm?.cls || 'guerrier', level: r.combat?.level || 1 })).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
   }
   /** Crée un nouveau personnage sans toucher à celui en cours. */
   async create(id, data) {

@@ -47,9 +47,11 @@ export class Combat {
     this.data = { xp: n(d.xp, 0), level: Math.floor(n(d.level, 1, 1)), credits: Math.floor(n(d.credits, 0)), wins: Math.floor(n(d.wins, 0)), losses: Math.floor(n(d.losses, 0)),
       gear: Array.isArray(d.gear) ? d.gear.filter((g) => GEAR.some((x) => x.id === g)) : [], best: Number.isInteger(d.best) ? Math.min(3, Math.max(-1, d.best)) : -1 }; }
   bonus(k) { let v = this.ext ? this.ext()[k] || 0 : 0; for (const g of GEAR) if (this.data.gear.includes(g.id) && g[k]) v += g[k]; return v; }
-  get maxHp() { return 100 + (this.data.level - 1) * 12 + this.bonus('hp'); }
+  get maxHp() { return Math.round((100 + (this.data.level - 1) * 12) * (this.cls?.hp || 1)) + this.bonus('hp'); }
+  /** Portée ajoutée par la classe (mage, archer). */
+  get far() { return this.field ? this.cls?.range || 0 : 0; }
   get maxEn() { return Math.round(100 * (1 + this.bonus('en'))); }
-  get dmgK() { return (1 + (this.data.level - 1) * 0.08) * (1 + this.bonus('dmg')); }
+  get dmgK() { return (1 + (this.data.level - 1) * 0.08) * (1 + this.bonus('dmg')) * (this.field ? this.cls?.dmg || 1 : 1); }
 
   buildArena() {
     const g = this.arena = new THREE.Group(); g.position.copy(ARENA); g.visible = false; this.scene.add(g);
@@ -149,15 +151,15 @@ export class Combat {
     if (!this.ready(a)) return false; const p = this.player, c = this.character(), t = this.pick();
     this.en -= COST[a] || 0; this.cd[a] = CD[a];
     const face = () => { if (t) p.yaw = yawTo(p.pos, t.pos); };
-    if (a === 'light') { face(); const fin = this.combo >= 2 && this.comboT > 0; c.gesture?.(fin ? 'Punch_Cross' : 'Punch_Jab'); this.busy = 0.3; this.pending.push({ t: 0.14, dmg: fin ? 15 : 8, range: 1.9, light: true, fin }); }
-    else if (a === 'heavy') { face(); c.gesture?.('Punch_Cross'); this.busy = 0.75; this.pending.push({ t: 0.38, dmg: 22, range: 2.1, heavy: true }); }
+    if (a === 'light') { face(); const fin = this.combo >= 2 && this.comboT > 0; c.gesture?.(fin ? 'Punch_Cross' : 'Punch_Jab'); this.busy = 0.3 * this.tempo; this.pending.push({ t: 0.14 * this.tempo, dmg: fin ? 15 : 8, range: 1.9 + this.far, light: true, fin }); }
+    else if (a === 'heavy') { face(); c.gesture?.('Punch_Cross'); this.busy = 0.75 * this.tempo; this.pending.push({ t: 0.38 * this.tempo, dmg: 22, range: 2.1 + this.far, heavy: true }); }
     else if (a === 'dodge') { c.gesture?.('Roll'); this.busy = 0.5; this.iframe = 0.5; this.roll = 0.5; const m = this.lastMove; let dx, dz;
       if (m && Math.hypot(m.x, m.z) > 0.2) { dx = m.x; dz = m.z; } else { dx = Math.sin(p.yaw); dz = Math.cos(p.yaw); }      /* sans direction : roulade en arrière */
       const l = Math.hypot(dx, dz) || 1; this.rollDir = { x: dx / l, z: dz / l }; }
     else if (a === 'parry') { face(); c.gesture?.('Interact'); this.parryT = 0.4; this.busy = 0.3; }
     else if (a === 'wave') { c.gesture?.('Punch_Cross'); this.busy = 0.5; this.waveT = 0.6; this.waveFx.visible = true; this.waveFx.position.set(p.pos.x, 0.08, p.pos.z);
       for (const e of this.living) if (e.pos.distanceTo(p.pos) < 4) { this.hurt(e, 30, true); const d = V.subVectors(e.pos, p.pos).setY(0).normalize(); e.pos.addScaledVector(d, 1.6); } this.audio?.bump?.(); }
-    else if (a === 'heal') { const v = Math.round(this.maxHp * 0.35); this.hp = Math.min(this.maxHp, this.hp + v); this.float(p.pos, '+' + v, 'heal'); c.gesture?.('Interact'); this.busy = 0.4; }
+    else if (a === 'heal') { const v = Math.round(this.maxHp * (this.field ? this.cls?.heal || 0.35 : 0.35)); this.hp = Math.min(this.maxHp, this.hp + v); this.float(p.pos, '+' + v, 'heal'); c.gesture?.('Interact'); this.busy = 0.4; }
     return true;
   }
   hurt(e, base, stagger, k = this.dmgK) {
@@ -183,22 +185,29 @@ export class Combat {
     this.lastMove = { x: mx * c - my * s, z: -mx * s - my * c };
     return { move: { x: mx, y: my }, run, consumeJump() { if (real.consumeJump() && self.state === 'fight') self.press('dodge'); return false; }, consumeCrouch() { real.consumeCrouch(); return false; } };
   }
+  get tempo() { return this.field ? this.cls?.tempo || 1 : 1; }
+  /** Projectile visible des classes à distance (trait d'arcane, flèche). */
+  shoot(a, b, color) {
+    if (!this.shots) this.shots = [];
+    let s = this.shots.find((o) => o.t <= 0); if (!s) { if (this.shots.length > 7) return; s = { m: new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color })), a: new THREE.Vector3(), b: new THREE.Vector3(), t: 0 }; s.m.scale.set(0.6, 0.6, 2.4); this.scene.add(s.m); this.shots.push(s); }
+    s.m.material.color.set(color); s.a.copy(a).setY(a.y + 1.25); s.b.copy(b).setY(b.y + 0.9); s.t = 1; s.m.visible = true; s.m.position.copy(s.a); s.m.lookAt(s.b);
+  }
   /** Mode automatique : déplacement voulu (repère monde) et décisions d'attaque, de défense et de soin. */
   autoMove() {
     const p = this.player, t = this.pick(), out = { x: 0, z: 0, run: false }; if (!t) return out;
     const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = Math.hypot(dx, dz);
-    if (d > (t.reach || 1.45) + 0.1) { out.x = dx / d; out.z = dz / d; out.run = d > 4; }
+    if (d > (t.reach || 1.45) + 0.1 + this.far * 0.8) { out.x = dx / d; out.z = dz / d; out.run = d > 4 + this.far; }
     const danger = this.enemies.find((e) => e.hp > 0 && e.wind > 0 && e.wind < 0.22 && e.pos.distanceTo(p.pos) < 2.4);
     if (danger && !this.dodged) { this.dodged = true; if (danger.heavy) this.act('dodge'); else if (this.rng() < 0.6) { if (!this.act('parry')) this.act('dodge'); } }
     if (!danger) this.dodged = false;
     if (this.hp < this.maxHp * 0.4) this.act('heal');
     if (d < 3.2 && this.ready('wave') && (this.living.length > 1 || t.hp > 45)) this.act('wave');
-    else if (d < 1.9 + (t.reach ? t.reach - 1.45 : 0)) { if (t.stun > 0.3 && this.ready('heavy')) this.act('heavy'); else this.act('light'); }
+    else if (d < 1.9 + this.far + (t.reach ? t.reach - 1.45 : 0)) { if (t.stun > 0.3 && this.ready('heavy')) this.act('heavy'); else this.act('light'); }
     return out;
   }
 
   /** Mode semi-automatique : la frappe de base part seule dès qu'une cible est à portée ; déplacement, esquive, garde et compétences restent au joueur. */
-  semiAct() { const p = this.player, t = this.pick(); if (!t) return; const d = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z); if (d < 1.9 + (t.reach ? t.reach - 1.45 : 0)) this.act('light'); }
+  semiAct() { const p = this.player, t = this.pick(); if (!t) return; const d = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z); if (d < 1.9 + this.far + (t.reach ? t.reach - 1.45 : 0)) this.act('light'); }
 
   /** dt : temps de jeu (déjà multiplié par la vitesse choisie). À appeler après player.update. */
   update(dt) {
@@ -211,13 +220,14 @@ export class Combat {
     this.stats.time += dt; if (this.auto) this.stats.usedAuto = true;
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt);
     this.busy = Math.max(0, this.busy - dt); this.iframe = Math.max(0, this.iframe - dt); this.parryT = Math.max(0, this.parryT - dt); this.stun = Math.max(0, this.stun - dt); this.roll = Math.max(0, (this.roll || 0) - dt);
+    if (this.shots) for (const s of this.shots) if (s.t > 0) { s.t -= dt * 7; s.m.position.lerpVectors(s.a, s.b, 1 - Math.max(0, s.t)); if (s.t <= 0) s.m.visible = false; }
     this.comboT = Math.max(0, this.comboT - dt); if (this.comboT <= 0) this.combo = 0;
     this.en = Math.min(this.maxEn, this.en + 14 * dt);
     if (this.semi && !this.auto) this.semiAct();
     // coups du joueur : ils portent à la fin de l'élan, sur la cible à portée et de face
     for (const h of this.pending) { h.t -= dt; if (h.t > 0) continue; h.done = true; const t = this.pick();
       if (!t || t.pos.distanceTo(p.pos) > h.range + (t.reach ? t.reach - 1.45 : 0)) { if (h.light) this.combo = 0; continue; }
-      p.yaw = yawTo(p.pos, t.pos);
+      p.yaw = yawTo(p.pos, t.pos); if (this.far && this.cls.bolt) this.shoot(p.pos, t.pos, this.cls.bolt);
       if (h.light) { this.combo = h.fin ? 0 : this.combo + 1; this.comboT = 0.95; this.maxCombo = Math.max(this.maxCombo, h.fin ? 3 : this.combo); }
       this.hurt(t, h.dmg, h.heavy || h.fin); this.audio?.bump?.(); }
     this.pending = this.pending.filter((h) => !h.done);
