@@ -290,3 +290,12 @@ button.small { width: 34px; height: 34px; font-size: 17px; }
 .t-slot .av { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #140c08; font-family: Georgia, serif; font-size: 17px; }
 #intro { position: fixed; inset: 0; z-index: 26; display: grid; place-items: center; background: #05030a; color: #efe6d2; font-family: Georgia, serif; text-align: center; transition: opacity 1.2s; cursor: pointer; }
 #intro.out { opacity: 0; pointer-events: none; } #intro p { max-width: min(80vw, 620px); margin: 0; font-size: clamp(15px, 4.2vh, 22px); line-height: 1.6; letter-spacing: .03em; transition: opacity .7s; } #intro small { position: absolute; bottom: 14px; left: 0; right: 0; font-family: system-ui, sans-serif; font-size: 11px; color: #8a7c64; }
+
+/* ---------- 0.14 : équipe de partenaires, invocation ---------- */
+#hud.realm #mm-party:not([hidden]) { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
+#mm-party .row { display: flex; gap: 6px; align-items: center; } #mm-party .row > div { flex: 1; min-width: 0; }
+#mm-party .av { width: 18px; height: 18px; font-size: 10px; } #mm-party span { font-size: 9.5px; margin-bottom: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #mm-party i { height: 5px; }
+#hud.realm #quest { top: calc(max(8px, env(safe-area-inset-top)) + 80px + var(--pn, 1) * 24px); }
+#mm-win .card > button { flex: none; align-self: center; padding: 6px 10px; border-radius: 9px; }
+#mm-win .card b i { font-style: normal; font-size: 11px; margin-left: 4px; } #mm-win .pmsg { padding: 7px 10px; border-radius: 9px; background: rgba(255,200,90,.14); border: 1px solid rgba(255,200,90,.4); }
+#mm-win button:disabled, .t-cls button:disabled { opacity: .4; }

@@ -27,6 +27,11 @@ export const CLASSES = [
     labels: L('Coup de masse', 'Jugement', 'Charge', 'Rempart', 'Consécration', 'Imposition'),
     skills: ['Coup de masse : frappe à la masse d\'armes', 'Jugement : coup lourd sacré', 'Consécration : onde de lumière autour de lui', 'Imposition : récupère 50 % de sa vie'],
     kit: { armure: 'or', cape: 'blanc', coiffe: '' }, tenue: 'ecuyer' },
+  { id: 'polyvalent', name: 'Polyvalent', role: 'Mêlée et distance', weapon: 'epee', color: '#4ac8c0', bolt: 0x80f0e8, hp: 1, dmg: 1, range: 3, tempo: 0.95, heal: 0.4,
+    desc: 'Touche-à-tout. Lame en main et arcanes au bout des doigts : aucune faiblesse marquée, aucune spécialité. Ses coups portent à mi-distance.',
+    labels: L('Lame d\'arcane', 'Rupture', 'Esquive', 'Garde', 'Onde', 'Récupération'),
+    skills: ['Lame d\'arcane : frappe qui porte à mi-distance', 'Rupture : coup lourd qui déséquilibre', 'Onde : repousse les ennemis proches', 'Récupération : récupère 40 % de sa vie'],
+    kit: { armure: 'cuir', cape: 'nuit', coiffe: 'bandeau' }, tenue: 'voyageur' },
 ];
 export const classOf = (id) => CLASSES.find((c) => c.id === id) || CLASSES[0];
 

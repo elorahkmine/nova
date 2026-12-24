@@ -3,6 +3,7 @@ import { makeCharacter, HumanAssets } from '../character/Human.js';
 import { randomLook } from '../character/Wardrobe.js';
 import { classOf } from './Classes.js';
 import { buildWeapon } from '../character/Gear.js';
+import { Party, LEVEL_MAX } from './Partners.js';
 
 // NOVA EHK — première région du monde : le Val d'Aurore (royaume d'Élyndor).
 // Un hameau (zone protégée), trois zones de progression (prairie, bois, ruines technologiques d'Aethel), des monstres présents dans le décor,
@@ -88,7 +89,7 @@ export class Realm {
     this.rng = Math.random; this.grace = 0; this.zone = null; this.busy = false; this.animated = []; this.cols = []; this.houses = []; this.night = 0; this.rain = 0; this.wet = false; this.wT = 140; this.onUi = null;
     this.spawn = new THREE.Vector3(C.x + 1.5, 0, C.z + 7); this.cityGate = new THREE.Vector3(-4.5, 0.15, 13.5);      /* repère technique dans l'ancienne ville (tests) : plus aucun portail n'y mène */
     this.g = new THREE.Group(); this.g.position.copy(C); scene.add(this.g);
-    this.terrain(); this.village(); this.scenery(); this.ambiance(); this.monstersInit(); this.buildSword(); this.buildLyra(); this.villagers(); this.buildUi(); this.setClass(this.data.cls);
+    this.terrain(); this.village(); this.scenery(); this.ambiance(); this.monstersInit(); this.buildSword(); this.C = C; this.party = new Party(this); this.data.party = this.party.data; this.villagers(); this.buildUi(); this.setClass(this.data.cls);
     combat.ext = () => this.bonus();
     if (!this.data.eq.arme) this.data.eq.arme = this.makeItem(1, 0, 'arme', 'Épée d\'apprenti');
   }
@@ -100,7 +101,7 @@ export class Realm {
     if (Array.isArray(d.inv)) D.inv = d.inv.map(it).filter(Boolean).slice(0, 24);
     if (d.eq && typeof d.eq === 'object') for (const s in D.eq) { const v = it(d.eq[s]); if (v && v.slot === s) D.eq[s] = v; }
     if (d.quest && typeof d.quest === 'object') D.quest = { i: Math.min(QUESTS.length, Math.max(0, Math.floor(d.quest.i) || 0)), n: Math.max(0, Math.floor(d.quest.n) || 0), on: !!d.quest.on };
-    if (D.lyra) this.lyraJoin(true);
+    this.party.load(d.party, D.lyra, this.combat.data.level); D.lyra = this.party.has('lyra');
     this.refresh();
   }
   /** Classe du héros : statistiques de combat, noms des compétences, arme en main. */
@@ -127,7 +128,8 @@ export class Realm {
   }
   equip(i) { const D = this.data, it = D.inv[i]; if (!it || this.combat.active) return; const cur = D.eq[it.slot]; D.eq[it.slot] = it; D.inv.splice(i, 1); if (cur) D.inv.push(cur); this.refresh(); this.onChange(); }
   sell(i) { const D = this.data, it = D.inv[i]; if (!it) return; D.inv.splice(i, 1); this.combat.data.credits += it.power * 2; this.refresh(); this.onChange(); }
-  gainXp(v) { const d = this.combat.data; let up = ''; d.xp += v; while (d.xp >= d.level * 100) { d.xp -= d.level * 100; d.level++; up = ` · Niveau ${d.level} !`; } return up; }
+  gainXp(v) { const d = this.combat.data; let up = '', n = 0; if (d.level < LEVEL_MAX) d.xp += v; while (d.xp >= d.level * 100 && d.level < LEVEL_MAX) { d.xp -= d.level * 100; d.level++; n++; up = ` · Niveau ${d.level} !`; } if (d.level >= LEVEL_MAX) d.xp = 0;
+    if (n) { this.party.addTickets(n); up += ` · +${n} ticket${n > 1 ? 's' : ''} d'invocation`; } return up + this.party.gainXp(v); }
   get inside() { const p = this.player.pos; return Math.hypot(p.x - C.x, p.z - C.z) < 400; }
 
   // ---------- décor ----------
@@ -257,16 +259,17 @@ export class Realm {
     foes.forEach((f, i) => { Object.assign(f, { wait: 0.9 + i * 0.7, wind: 0, stun: 0, dead: 0, guard: 0, heavy: false, goal: null }); });
     const center = V.copy(p.pos).add(m.pos).multiplyScalar(0.5).setY(0).clone();
     if (!this.combat.engage({ center, radius: 15, foes, labels: this.cls.labels, reward: (win, g) => this.reward(win, g, foes), end: (st) => this.endFight(st, foes),
-      fix: (e) => this.push(e.pos, e.type === 'golem' ? 0.95 : 0.42), strike: (e) => this.lyraHit(e) })) return;
+      fix: (e) => this.push(e.pos, e.type === 'golem' ? 0.95 : 0.42), strike: (e) => this.party.hit(e), guard: (e) => this.party.guard(e) })) return;
     this.onUi?.('close'); this.audio?.click?.();
     if (!this.told) { this.told = true; this.hint('Frappe J · Fendoir K · Roulade Espace · Garde Q · Tourbillon R · Souffle T · Semi G · Auto X', 7000); }
   }
   reward(win, g, foes) {
-    if (!win) return 'Vous reprendrez connaissance au hameau. Rien n\'est perdu.';
+    if (!win) { const d = this.combat.data, xp = Math.floor(d.xp * 0.05), cr = Math.floor(d.credits * 0.05); d.xp -= xp; d.credits -= cr;      /* défaite : petite pénalité, jamais de perte de niveau ni d'objet */
+      return `Vous reprendrez connaissance au hameau. Pénalité de défaite : −${xp} XP · −${cr} crédits.`; }
     const k = [1, 1.15, 1.3, 1.5][g], d = this.combat.data, D = this.data, q = QUESTS[D.quest.i]; let xp = 0, gold = 0; const drops = [];
     for (const f of foes) { xp += f.F.xp * f.lvl; gold += f.F.gold[0] + Math.floor(this.rng() * (f.F.gold[1] - f.F.gold[0] + 1)); D.kills++;
       if (q && D.quest.on && q.type === f.type) D.quest.n = Math.min(q.n, D.quest.n + 1);
-      if (f.F.boss) { const first = !D.golem; D.golem = true; drops.push(this.makeItem(f.lvl, Math.max(first ? 2 : 1, this.rollRarity(6)))); }
+      if (f.F.boss) { const first = !D.golem; D.golem = true; this.party.addTickets(1); drops.push(this.makeItem(f.lvl, Math.max(first ? 2 : 1, this.rollRarity(6)))); }
       else if (this.rng() < 0.35) drops.push(this.makeItem(f.lvl, this.rollRarity())); }
     xp = Math.round(xp * k); gold = Math.round(gold * k); d.credits += gold; d.wins++; let text = `+${xp} XP · +${gold} crédits` + this.gainXp(xp);
     for (const it of drops) text += ` · ${RARITY[it.rar].name} : ${it.name}${this.give(it)}`;
@@ -277,7 +280,7 @@ export class Realm {
     if (state === 'won') for (const f of foes) { f.respawn = f.F.boss ? 90 : 40; f.c.die(1); }
     else { for (const f of foes) this.resetMonster(f); this.grace = 6;
       if (state === 'lost') { p.teleport(this.spawn, Math.PI); this.rig.yaw = Math.PI; this.combat.keepHp = 0; this.hint('Vous reprenez connaissance au hameau.', 4000); } else this.hint('Vous prenez la fuite.', 2500); }
-    const L = this.lyra; if (this.data.lyra) { L.ko = 0; L.c.root.rotation.x = 0; L.hp = Math.max(L.hp, L.max * 0.3); for (const b of L.bolts) this.scene.remove(b.m); L.bolts = []; }
+    this.party.endFight();
     this.refresh(); this.onChange();
   }
 
@@ -289,12 +292,12 @@ export class Realm {
     else if (it.kind === 'portal-city') this.travel(true);
     else if (it.kind === 'seal') this.hint('Le sceau du col du Nord résiste. Au-delà : les Monts de Givre (prochaine région).', 5000);
     else if (it.kind === 'folk') { const f = this.folk[it.who]; f.c.gesture?.('Idle_Talking_Loop'); this.hint(`${f.v.name.split(' · ')[0]} : « ${f.v.lines[f.i++ % f.v.lines.length]} »`, 8000); }
-    else if (it.kind === 'lyra') { this.lyraJoin(false); this.onChange(); }
+    else if (it.kind === 'partner') this.party.talk(it.who);
     else if (it.kind === 'elder') { const q = QUESTS[D.quest.i]; this.elder.gesture?.('Idle_Talking_Loop');
       if (!q) this.hint('Doyenne Maëlle : « Le val vous doit la paix. Le sceau du col du Nord faiblit… préparez-vous. »', 6000);
       else if (!D.quest.on) { D.quest.on = true; D.quest.n = 0; this.tutoEvent('quest'); this.hint('Doyenne Maëlle : « ' + q.ask + ' »', 8000); }
       else if (D.quest.n >= q.n) { const item = this.makeItem(Math.max(1, this.combat.data.level), q.item[1], q.item[0]); this.combat.data.credits += q.gold; const up = this.gainXp(q.xp), note = this.give(item);
-        D.quest = { i: D.quest.i + 1, n: 0, on: false }; this.hint(`Quête accomplie : +${q.xp} XP · +${q.gold} crédits · ${RARITY[item.rar].name} : ${item.name}${note}${up}`, 8000); }
+        D.quest = { i: D.quest.i + 1, n: 0, on: false }; this.party.addTickets(2); this.hint(`Quête accomplie : +${q.xp} XP · +${q.gold} crédits · ${RARITY[item.rar].name} : ${item.name}${note}${up}`, 8000); }
       else this.hint(`Doyenne Maëlle : « ${q.ask} » (${D.quest.n}/${q.n})`, 6000);
       this.refresh(); this.onChange(); }
     return true;
@@ -314,49 +317,10 @@ export class Realm {
     if (obj.parent !== hb) { hb.add(obj); hb.updateWorldMatrix(true, false); }
     V.setFromMatrixScale(hb.matrixWorld); obj.scale.set(1 / V.x, 1 / V.y, 1 / V.z); obj.position.set(tune.pos[0] / V.x, tune.pos[1] / V.y, tune.pos[2] / V.z); obj.rotation.set(tune.rot[0], tune.rot[1], tune.rot[2]);
   }
-  buildLyra() {
-    const look = HumanAssets.ready ? randomLook(lcg(4321), 'f') : undefined; if (look) { look.outfit = { id: 'female_elegant01', color: '#6a4ab8' }; look.footwear = { id: 'flats', color: '#30264a' }; look.hairColor = '#cdb8ff'; }
-    const c = makeCharacter(this.scene, look, { shadows: this.shadows, detail: false }), pos = new THREE.Vector3(C.x - 3.6, 0, C.z + 3.0);
-    const L = this.lyra = { c, pos, yaw: -2.2, cur: 0, hp: 80, max: 80, cd: 1.2, healCd: 0, ko: 0, bolts: [], heals: 0, shots: 0 }; c.root.position.copy(pos); c.root.rotation.y = L.yaw;
-    L.col = this.solid(-3.6 - 0.3, 3.0 - 0.3, -3.6 + 0.3, 3.0 + 0.3, 1.8);
-    const orbM = new THREE.MeshBasicMaterial({ color: 0xc8a0ff }), st = this.staff = new THREE.Group(); st.add(box(0.03, 1.05, 0.03, std(0x4a3626), 0, 0.3, 0)); const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), orbM); orb.position.y = 0.9; st.add(orb);
-    this.staffTune = { pos: [0, 0.08, 0.03], rot: [0, 0, 0] }; this.animated.push((t) => { orb.rotation.y = t * 2; });
-    this.boltGeo = new THREE.SphereGeometry(0.16, 10, 8); this.boltMat = new THREE.MeshBasicMaterial({ color: 0xd0a8ff });
-    const ring = this.healFx = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), new THREE.MeshBasicMaterial({ color: 0x7affb0, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; this.scene.add(ring);
-    this.world.interactables.push({ type: 'realm', kind: 'lyra', pos: new THREE.Vector3(C.x - 3.2, 0.2, C.z + 3.9), radius: 2.3, label: 'Lyra · mage errante', available: () => !this.data.lyra });
-  }
-  lyraJoin(quiet) {
-    const L = this.lyra; this.data.lyra = true; L.col.off = true; L.max = 70 + this.combat.data.level * 10; L.hp = L.max;
-    if (!quiet) { L.c.gesture?.('Idle_Talking_Loop'); this.hint('Lyra : « Une épée seule ne suffira pas contre ce qui s\'éveille. Je viens avec vous. » — Lyra, mage, rejoint votre équipe.', 8000); this.refresh(); }
-  }
-  /** Un ennemi frappe : Lyra encaisse si elle est à portée (le coup lourd du golem balaie large). À terre, elle se relève à la fin du combat. */
-  lyraHit(e) {
-    const L = this.lyra; if (!this.data.lyra || L.hp <= 0) return; const d = Math.hypot(e.pos.x - L.pos.x, e.pos.z - L.pos.z); if (d > (e.reach || 1.45) + (e.heavy ? 2.6 : 0.65)) return;
-    const v = Math.round(e.dmg * (e.heavy ? 1.5 : 0.9)); L.hp = Math.max(0, L.hp - v); this.combat.float(L.pos, '-' + v, 'pain'); L.c.gesture?.('Hit_Chest');
-    if (L.hp <= 0) { L.ko = 1; this.hint('Lyra est à terre. Elle se relèvera à la fin du combat.', 4000); }
-  }
-  lyraUpdate(dt, t) {
-    const L = this.lyra, p = this.player, c = this.combat, fight = c.active && c.field && c.state === 'fight'; if (c.active) dt *= c.speed;
-    L.max = 70 + c.data.level * 10; let speed = 0, gx = null, gz = null, face = null; const hb = L.c.bones?.hand_r; if (hb) this.hold(this.staff, hb, this.staffTune);
-    if (L.ko) { L.c.root.rotation.x += (-Math.PI / 2 - L.c.root.rotation.x) * Math.min(1, dt * 6); }
-    else if (fight) { const e = c.target && c.target.hp > 0 ? c.target : c.living[0];
-      if (e) { const dx = e.pos.x - L.pos.x, dz = e.pos.z - L.pos.z, d = Math.hypot(dx, dz) || 1e-3; face = Math.atan2(-dx, -dz);
-        if (d > 8) { gx = dx / d; gz = dz / d; speed = 4.2; } else if (d < 4.5) { gx = -dx / d; gz = -dz / d; speed = 3.4; }
-        L.cd -= dt; if (L.cd <= 0 && d < 11) { L.cd = 1.7; L.shots++; L.c.gesture?.('Interact'); const m = new THREE.Mesh(this.boltGeo, this.boltMat); m.position.set(L.pos.x, 1.5, L.pos.z); this.scene.add(m); L.bolts.push({ m, e }); } }
-      L.healCd -= dt; if (c.hp > 0 && c.hp < c.maxHp * 0.5 && L.healCd <= 0) { const v = Math.round(c.maxHp * 0.25); c.hp = Math.min(c.maxHp, c.hp + v); L.healCd = 12; L.heals++; c.float(p.pos, '+' + v + ' Lyra', 'heal'); L.c.gesture?.('Interact'); this.healT = 0.7; this.healFx.visible = true; } }
-    else { const bx = p.pos.x + Math.sin(p.yaw) * 1.5 + Math.cos(p.yaw) * 0.9, bz = p.pos.z + Math.cos(p.yaw) * 1.5 - Math.sin(p.yaw) * 0.9, dx = bx - L.pos.x, dz = bz - L.pos.z, d = Math.hypot(dx, dz);
-      if (d > 30 || Math.abs(p.pos.y) > 3) { if (Math.abs(p.pos.y) < 3) { L.pos.set(bx, 0, bz); this.push(L.pos, 0.35); } } else if (d > 0.9) { gx = dx / d; gz = dz / d; speed = Math.min(6, d * 2.4); face = Math.atan2(-dx, -dz); }
-      if (!c.active && L.hp < L.max) L.hp = Math.min(L.max, L.hp + L.max * 0.05 * dt); }
-    if (gx !== null) { const n = Math.max(1, Math.ceil(speed * dt / 0.2)); for (let i = 0; i < n; i++) { L.pos.x += gx * speed * dt / n; L.pos.z += gz * speed * dt / n; this.push(L.pos, 0.35); } }
-    const px = L.pos.x - p.pos.x, pz = L.pos.z - p.pos.z, pd = Math.hypot(px, pz); if (pd < 0.7 && pd > 1e-3) { L.pos.x += px / pd * (0.7 - pd); L.pos.z += pz / pd * (0.7 - pd); }
-    if (face !== null) { let da = face - L.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); L.yaw += da * Math.min(1, dt * 10); }
-    L.cur += ((gx !== null ? speed : 0) - L.cur) * Math.min(1, dt * 8); L.c.root.position.copy(L.pos); L.c.root.rotation.y = L.yaw; L.c.update(dt, { speed: L.cur, onGround: true, fight });
-    // traits d'arcane : ils filent vers la cible et la blessent à l'impact
-    for (const b of L.bolts) { const e = b.e; if (!c.active || e.hp <= 0) { b.done = true; continue; } V2.set(e.pos.x, (e.type === 'golem' ? 2 : 0.8), e.pos.z).sub(b.m.position); const d = V2.length(), st = 18 * dt;
-      if (d <= st + 0.3) { b.done = true; c.hurt(e, 9, false, (1 + (c.data.level - 1) * 0.08) * 0.9); } else { b.m.position.addScaledVector(V2, st / d); b.m.scale.setScalar(0.8 + 0.3 * Math.sin(t * 30)); } }
-    if (L.bolts.some((b) => b.done)) { for (const b of L.bolts) if (b.done) this.scene.remove(b.m); L.bolts = L.bolts.filter((b) => !b.done); }
-    if (this.healFx.visible) { this.healT -= dt; const k = 1 - Math.max(0, this.healT) / 0.7; this.healFx.position.set(p.pos.x, 0.1, p.pos.z); this.healFx.scale.setScalar(0.6 + k * 2.2); this.healFx.material.opacity = 0.9 * (1 - k); if (this.healT <= 0) this.healFx.visible = false; }
-  }
+  /** Compatibilité : Lyra est désormais une partenaire parmi d'autres (Partners.js). */
+  get lyra() { return this.party.live.lyra; }
+  lyraJoin(quiet) { this.party.recruit('lyra', quiet); }
+  lyraHit(e) { this.party.hit(e); }
 
   // ---------- ambiance : brume, lucioles d'arcane, îles célestes, tour du Nord ----------
   ambiance() {
@@ -446,7 +410,7 @@ export class Realm {
     const fighting = this.combat.active ? this.combat.enemies : null;
     for (const m of this.monsters) if (!fighting || !fighting.includes(m)) this.wander(m, dt);
     this.grace = Math.max(0, this.grace - dt);
-    if (this.data.lyra) this.lyraUpdate(dt, t);
+    this.party.update(dt, t); this.party.idle(dt);
     const c = this.combat; if (!c.active && c.keepHp > 0 && c.keepHp < c.maxHp) c.keepHp = Math.min(c.maxHp, c.keepHp + c.maxHp * 0.05 * dt);
     if (c.active || paused) return;
     // limites du val

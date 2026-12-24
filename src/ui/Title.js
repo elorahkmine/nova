@@ -50,7 +50,7 @@ export class Title {
   act(a, v, b) {
     const s = this.st, api = this.api;
     if (a === 'continue') api.enter();
-    else if (a === 'new') { if (this.info.count >= MAX_HEROES) { this.msg = `Vous avez déjà ${MAX_HEROES} héros : supprimez-en un dans « Choisir son personnage ».`; return this.render(); } this.st = this.fresh(); this.step = 0; this.tab = 'visage'; this.view = 'corps'; this.go('create'); this.apply(); }
+    else if (a === 'new') { if (this.info.count >= MAX_HEROES) { this.msg = `Vous avez déjà ${MAX_HEROES} héros : supprimez-en un dans « Choisir son personnage ».`; return this.render(); } api.list().then((l) => { this.taken = l.map((x) => x.cls || 'guerrier'); this.st = this.fresh(); const free = CLASSES.find((x) => !this.taken.includes(x.id)); if (!free) { this.msg = 'Vous avez déjà un héros de chaque classe.'; return this.render(); } this.st.cls = free.id; this.st.kit = normalizeKit(free.kit); this.st.tenue = free.tenue; this.step = 0; this.tab = 'visage'; this.view = 'corps'; this.go('create'); this.apply(); }); }
     else if (a === 'slots') this.slots();
     else if (a === 'settings' || a === 'gfx') api.settings(a);
     else if (a === 'account') this.go('account');
@@ -62,7 +62,7 @@ export class Title {
     else if (a === 'turn') api.rotate(+v);
     else if (a === 'random') { this.random(); this.apply(); this.render(); }
     else if (a === 'set') { const [k, val] = v.split('='); if (k.startsWith('kit.')) { s.kit[k.slice(4)] = val; s.custom = true; } else { s[k] = /^(visage|body)$/.test(k) ? +val : val; if (k === 'tenue') { s.teinte = ''; s.custom = true; } if (k === 'body') { s.muscle = 0; s.weight = 0; } } this.apply(); this.render(); }
-    else if (a === 'cls') { s.cls = v; if (!s.custom) { const c = classOf(v); s.kit = normalizeKit(c.kit); s.tenue = c.tenue; s.teinte = ''; } this.view = 'corps'; this.apply(); this.render(); }
+    else if (a === 'cls') { if (this.taken?.includes(v)) return; s.cls = v; if (!s.custom) { const c = classOf(v); s.kit = normalizeKit(c.kit); s.tenue = c.tenue; s.teinte = ''; } this.view = 'corps'; this.apply(); this.render(); }
     else if (a === 'next') { if (this.step === 0 && !s.custom) { const c = classOf(s.cls); s.kit = normalizeKit(c.kit); s.tenue = c.tenue; this.apply(); } this.step++; this.view = 'corps'; this.render(); }
     else if (a === 'step') { this.step = +v; this.render(); }
     else if (a === 'create') { const name = (s.name || '').trim(); if (name.length < 2) { this.msg = 'Donnez un nom à votre héros (2 caractères au moins).'; return this.render(); }
@@ -111,9 +111,9 @@ ${this.msg ? `<p class="t-msg">${esc(this.msg)}</p>` : ''}<p class="t-foot">Vers
         : `<h4>Armure</h4>${ch('kit.armure', ARMURES.map((x) => [x.id, x.label]), s.kit.armure)}<h4>Cape</h4>${ch('kit.cape', CAPES.map((x) => [x.id, x.label]), s.kit.cape)}<h4>Coiffe</h4>${ch('kit.coiffe', COIFFES.map((x) => [x.id, x.label]), s.kit.coiffe)}<p class="t-note">L'armure se porte par-dessus la tunique. D'autres armures, coiffures et accessoires s'ajouteront en jeu.</p>`) + '</div>';
     } else if (this.step === 1) {
       const k = classOf(s.cls);
-      c = `<div class="t-cls">${CLASSES.map((x) => `<button data-a="cls" data-v="${x.id}" class="${x.id === s.cls ? 'on' : ''}" style="--c:${x.color}"><b>${x.name}</b><small>${x.role}</small></button>`).join('')}</div>
+      c = `<div class="t-cls">${CLASSES.map((x) => `<button data-a="cls" data-v="${x.id}" class="${x.id === s.cls ? 'on' : ''}" style="--c:${x.color}" ${this.taken?.includes(x.id) ? 'disabled' : ''}><b>${x.name}</b><small>${this.taken?.includes(x.id) ? 'Déjà créé' : x.role}</small></button>`).join('')}</div>
 <div class="t-scroll"><h3 style="color:${k.color}">${k.name}</h3><p>${esc(k.desc)}</p><div class="t-stats">${[['Vie', k.hp / 1.3], ['Dégâts', k.dmg / 1.18], ['Portée', (1.9 + k.range) / 9.4], ['Vitesse', 0.72 / k.tempo]].map(([n, v]) => `<span>${n}<i><em style="width:${Math.round(v * 100)}%;background:${k.color}"></em></i></span>`).join('')}</div>
-<h4>Compétences</h4><ul>${k.skills.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p class="t-note">Les classes évolueront et pourront se combiner par la suite. D'autres classes sont prévues.</p></div>`;
+<h4>Compétences</h4><ul>${k.skills.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p class="t-note">Un seul héros par classe. Les classes évolueront par la suite ; des classes secrètes sont prévues.</p></div>`;
     } else {
       const k = classOf(s.cls), lab = (list, id) => (list.find((x) => x.id === id) || list[0]).label;
       c = `<div class="t-scroll"><label class="t-name">Nom du héros<input type="text" data-i="name" maxlength="16" value="${esc(s.name)}" placeholder="Votre nom" autocomplete="off" spellcheck="false"></label>

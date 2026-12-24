@@ -150,3 +150,13 @@ Fait : écran d'accueil, création du héros (apparence, classe, récapitulatif)
 
 Reste à faire sur ce chantier : ne plus charger l'ancienne ville en mémoire au démarrage ; compétences propres à chaque classe (au-delà des statistiques et de la portée) ; vêtements et armures modelés en volume ; visages plus détaillés ; comptes en ligne avec le multijoueur.
 
+
+## 0.14.0 — partenaires et équipe de cinq (décembre 2026)
+
+- Sept partenaires (Lyra, Séréna, Kaelia, Mirelle, Nyx, Aurélia, Vesper), cinq rôles : mage, archère, prêtresse, gardienne, lame.
+- Recrutement : rencontre au hameau, quête, invocation (tickets gagnés en jeu, garantie légendaire à la 20e, doublons = étoiles).
+- Équipe de quatre partenaires, réserve, onglet Équipe ; chaque partenaire attaque, soigne ou protège réellement, et progresse.
+- Niveau maximum 5 000 (héros et partenaires) ; défaite : −5 % de l'XP en cours et des crédits.
+- Classe Polyvalent ; un seul héros par classe.
+- Les sauvegardes 0.12 et 0.13 gardent Lyra dans l'équipe.
+- Test : `tests/phase16.test.js`. Audit : `docs/AUDIT-PROMPT-MAITRE.md`. Retour arrière : branche `archive-v0.13.0`.

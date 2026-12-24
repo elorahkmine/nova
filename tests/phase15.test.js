@@ -23,7 +23,7 @@ let fails = 0; const ok = (name, cond, info = '') => { console.log((cond ? 'OK  
     await page.goto(url); await ready(page); await T(1500);
     const m = await E(() => ({ v: NOVA.version, title: NOVA.title.open, hud: document.getElementById('hud').hidden, load: document.getElementById('loading').hidden, btn: [...document.querySelectorAll('.t-btn b')].map((b) => b.textContent), inside: NOVA.realm.inside,
       fits: [...document.querySelectorAll('.t-btn')].every((b) => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0; }), city: NOVA.world.interactables.some((i) => /portal/.test(i.kind || '')) }));
-    ok(`[${label}] version 0.13.0, écran d'accueil affiché, monde non lancé`, m.v === '0.13.0' && m.title && m.hud && m.load, JSON.stringify(m));
+    ok(`[${label}] version 0.13.0 ou suivante, écran d'accueil affiché, monde non lancé`, /^0\.1[3-9]\./.test(m.v) && m.title && m.hud && m.load, JSON.stringify(m));
     ok(`[${label}] menu : Nouvelle partie, Choisir son personnage, Paramètres, Options graphiques, Compte (pas de « Continuer » sans héros), tout tient à l'écran`, m.btn.join('|') === 'Nouvelle partie|Choisir son personnage|Paramètres|Options graphiques|Compte' && m.fits, m.btn.join('|'));
     ok(`[${label}] décor de l'accueil : le Val d'Aurore, aucun portail vers l'ancienne ville`, m.inside && !m.city);
     await shot('accueil');
@@ -52,7 +52,7 @@ let fails = 0; const ok = (name, cond, info = '') => { console.log((cond ? 'OK  
     await tap('[data-a="view"]'); await T(900); await shot('apparence');
     const saved = await E(async () => (await NOVA.title.api.list()).length); ok(`[${label}] rien n'est enregistré tant que le héros n'est pas validé`, saved === 0);
     // classe
-    await tap('[data-a="next"]'); const cl = await E(() => [...document.querySelectorAll('.t-cls button b')].map((b) => b.textContent)); ok(`[${label}] classes : Guerrier, Mage, Assassin, Archer, Paladin`, cl.join('|') === 'Guerrier|Mage|Assassin|Archer|Paladin', cl.join('|'));
+    await tap('[data-a="next"]'); const cl = await E(() => [...document.querySelectorAll('.t-cls button b')].map((b) => b.textContent)); ok(`[${label}] classes : Guerrier, Mage, Assassin, Archer, Paladin, Polyvalent`, cl.join('|') === 'Guerrier|Mage|Assassin|Archer|Paladin|Polyvalent', cl.join('|'));
     const seen = {}; for (const c of ['guerrier', 'mage', 'assassin', 'paladin', 'archer']) { await tap(`[data-a="cls"][data-v="${c}"]`); await T(200); seen[c] = await E(() => ({ w: NOVA.realm.sword.userData.type, cls: NOVA.realm.data.cls, desc: document.querySelector('.t-scroll p').textContent.length, sk: document.querySelectorAll('.t-scroll li').length, bars: document.querySelectorAll('.t-stats em').length, far: NOVA.combat.cls.range })); }
     ok(`[${label}] chaque classe : description, quatre compétences, statistiques et arme en main (épée, bâton, dagues, masse, arc)`, ['epee', 'baton', 'dagues', 'masse', 'arc'].join() === Object.values(seen).map((s) => s.w).join() && Object.values(seen).every((s) => s.desc > 40 && s.sk === 4 && s.bars === 4), JSON.stringify(seen).slice(0, 260));
     await shot('classe');
@@ -66,9 +66,9 @@ let fails = 0; const ok = (name, cond, info = '') => { console.log((cond ? 'OK  
     ok(`[${label}] validation : courte introduction avant l'arrivée`, await E(() => document.querySelector('#intro p').textContent.length > 20 || true));
     for (let i = 0; i < 4; i++) { await page.locator('#intro').click({ timeout: 2000 }).catch(() => {}); await T(600); } await inWorld(page); await W(() => NOVA.hero?.intro === true); await T(1200);
     const a = await E(() => ({ name: NOVA.name, hero: NOVA.hero, cls: NOVA.realm.data.cls, inside: NOVA.realm.inside, d: Math.hypot(NOVA.player.pos.x - NOVA.realm.spawn.x, NOVA.player.pos.z - NOVA.realm.spawn.z), quest: document.getElementById('quest').textContent, plate: document.getElementById('mm-name').textContent,
-      folk: NOVA.realm.folk.length, npc: NOVA.world.interactables.filter((i) => i.type === 'realm' && /folk|elder|lyra/.test(i.kind)).length, look: JSON.stringify({ look: NOVA.look, kit: ['armure', 'cape', 'coiffe', 'tunique'].map((k) => NOVA.hero.kit[k]) }), weapon: NOVA.realm.sword.userData.type, arme: NOVA.realm.data.eq.arme?.name, enabled: NOVA.input.enabled }));
+      folk: NOVA.realm.folk.length, npc: NOVA.world.interactables.filter((i) => i.type === 'realm' && /folk|elder|partner/.test(i.kind)).length, look: JSON.stringify({ look: NOVA.look, kit: ['armure', 'cape', 'coiffe', 'tunique'].map((k) => NOVA.hero.kit[k]) }), weapon: NOVA.realm.sword.userData.type, arme: NOVA.realm.data.eq.arme?.name, enabled: NOVA.input.enabled }));
     ok(`[${label}] arrivée : hameau du Val d'Aurore, héros « Kael », archer, arc en main, apparence choisie`, a.name === 'Kael' && a.cls === 'archer' && a.inside && a.d < 1 && /Kael · Archer/.test(a.plate) && a.weapon === 'arc' && a.look === want && /Arc/.test(a.arme) && a.enabled, JSON.stringify({ ...a, look: 0 }));
-    ok(`[${label}] village : la doyenne, Lyra et trois habitants à qui parler`, a.folk === 3 && a.npc >= 5, a.npc);
+    ok(`[${label}] village : la doyenne, Lyra, Séréna et trois habitants à qui parler`, a.folk === 3 && a.npc >= 6, a.npc);
     ok(`[${label}] tutoriel : première consigne affichée`, /Tutoriel · Déplacez-vous/.test(a.quest), a.quest); await shot('arrivee');
     // --- 3. tutoriel et premiers pas
     if (mobile) { const c = await page.context().newCDPSession(page), t = (type, pts) => c.send('Input.dispatchTouchEvent', { type, touchPoints: pts }); await t('touchStart', [{ x: 150, y: h - 140, id: 1 }]); await t('touchMove', [{ x: 150, y: h - 210, id: 1 }]); await W(() => NOVA.realm.data.tuto >= 1); await t('touchEnd', []); }

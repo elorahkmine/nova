@@ -105,7 +105,7 @@ const ok = (name, cond, extra = '') => { console.log((cond ? 'OK   ' : 'ECHEC') 
   await W(() => NOVA.combat.state === 'lost'); const lt = await E(() => document.getElementById('cb-title').textContent + ' · ' + document.getElementById('cb-reward').textContent);
   await press('quit'); await W(() => !NOVA.combat.active);
   const df = await E(() => { const p = NOVA.player.pos, s = NOVA.realm.spawn, m = NOVA.realm.monsters[8]; return { d: Math.hypot(p.x - s.x, p.z - s.z), hp: m.hp === m.max, cr: NOVA.combat.data.credits, losses: NOVA.combat.data.losses }; });
-  ok('défaite : réveil au hameau, rien n\'est perdu', /Vaincu/.test(lt) && df.d < 1 && df.hp && df.cr === s1.cr && df.losses === 1, lt + ' ' + JSON.stringify(df));
+  ok('défaite : réveil au hameau, pénalité de 5 % des crédits (0.14.0)', /Vaincu/.test(lt) && /Pénalité/.test(lt) && df.d < 1 && df.hp && df.cr === s1.cr - Math.floor(s1.cr * 0.05) && df.losses === 1, lt + ' ' + JSON.stringify(df));
 
   // --- 7. le gardien des ruines
   await near(13, 8); await W(() => NOVA.combat.active); await page.waitForTimeout(500); await shot('golem');

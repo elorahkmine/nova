@@ -261,7 +261,7 @@ export class Combat {
     if (this.parryT > 0 && e.heavy) { this.float(p.pos, 'Imparable !', 'pain'); }
     else if (this.parryT > 0) { this.stats.parries++; this.float(p.pos, 'Parade !', 'info'); e.stun = 1.4; e.c.gesture?.('Hit_Chest'); this.en = Math.min(this.maxEn, this.en + 15); return; }
     if (this.parryT > 0 && !e.heavy) return;
-    const v = Math.round(e.dmg * (e.heavy ? 1.8 : 1) * (0.85 + this.rng() * 0.3)); this.hp = Math.max(0, this.hp - v); this.stats.taken += v; this.combo = 0; this.stun = 0.25; this.pending = [];
+    const v = Math.round(e.dmg * (e.heavy ? 1.8 : 1) * (0.85 + this.rng() * 0.3) * (this.field?.guard?.(e) ?? 1)); this.hp = Math.max(0, this.hp - v); this.stats.taken += v; this.combo = 0; this.stun = 0.25; this.pending = [];
     this.character().gesture?.('Hit_Chest'); this.float(p.pos, '-' + v, 'pain'); this.audio?.bump?.();
   }
 
@@ -280,7 +280,7 @@ export class Combat {
     if (win) {
       const { g } = this.grade(), k = [1, 1.25, 1.6, 2][g], xp = Math.round(30 * k * (1 + d.level * 0.15)), cr = Math.round(50 * k * (1 + d.level * 0.1));
       d.wins++; d.xp += xp; d.credits += cr; d.best = Math.max(d.best, g); text = `+${xp} XP · +${cr} crédits`;
-      while (d.xp >= d.level * 100) { d.xp -= d.level * 100; d.level++; text += ` · Niveau ${d.level} !`; }
+      while (d.xp >= d.level * 100 && d.level < 5000) { d.xp -= d.level * 100; d.level++; text += ` · Niveau ${d.level} !`; }
       for (const it of GEAR) if (d.wins >= it.at && !d.gear.includes(it.id)) { d.gear.push(it.id); text += ` · Équipement : ${it.name} (${it.text})`; }
       this.$('cb-title').textContent = 'Victoire'; this.$('cb-grade').textContent = 'Grade : ' + GRADES[g] + (this.stats.usedAuto ? ' (automatique : maximum Épique)' : ''); this.last = { win: true, grade: g, xp, credits: cr };
     } else { d.losses++; d.xp += 5; text = '+5 XP d\'expérience. Rien n\'est perdu : retentez votre chance.'; this.$('cb-title').textContent = 'Défaite'; this.$('cb-grade').textContent = ''; this.last = { win: false };

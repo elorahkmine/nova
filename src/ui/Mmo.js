@@ -1,4 +1,5 @@
 import { C, R_PLAY, RARITY, ZONES, QUESTS, SLOT_LABEL } from '../realm/Realm.js';
+import { ROSTER, ROLES, partnerDef, RAR_NAME, RAR_COLOR, TEAM_MAX, PITY, TICKET_PRICE } from '../realm/Partners.js';
 
 // Interface de MMORPG : plaque du héros (vie, mana, expérience), équipe, minimap, journal, barre de menus et fenêtre à onglets
 // (héros, sac, quêtes, carte, équipe, social, menu principal). Pensée pour le téléphone en paysage et pour le PC (raccourcis clavier).
@@ -12,7 +13,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export class Mmo {
   constructor({ realm, combat, player, bus, version, getName, canOpen, onOpen }) {
     Object.assign(this, { realm, combat, player, bus, version, getName, canOpen, onOpen });
-    this.open = false; this.tab = 'hero'; this.sel = -1; this.lines = []; this.mapT = 0; this.social = 'chat'; this.cache = {};
+    this.open = false; this.tab = 'hero'; this.sel = -1; this.lines = []; this.mapT = 0; this.social = 'chat'; this.ptab = 'team'; this.pmsg = ''; this.cache = {};
     const hud = document.getElementById('hud'), mk = (tag, id, html = '') => { const e = document.createElement(tag); e.id = id; e.innerHTML = html; hud.appendChild(e); return e; };
     this.plate = mk('div', 'mm-plate', '<b class="av">⚔</b><div><span id="mm-name"></span><i class="hp"><em></em><u></u></i><i class="mp"><em></em><u></u></i><i class="xp"><em></em></i></div>');
     this.party = mk('div', 'mm-party'); this.party.hidden = true;
@@ -44,15 +45,19 @@ export class Mmo {
   show(on) { if (on === this.open) { if (on) this.render(); return; } this.open = on; this.win.hidden = !on; for (const b of this.bar.children) b.classList.toggle('on', on && b.dataset.tab === this.tab); if (on) this.render(); this.onOpen(on); }
 
   click(e) {
-    const t = e.target.closest('[data-do],[data-tab],[data-soc]'); if (!t) return; const R = this.realm, i = +t.dataset.i;
+    const t = e.target.closest('[data-do],[data-tab],[data-soc],[data-pt]'); if (!t) return; const R = this.realm, i = +t.dataset.i;
     if (t.dataset.tab) { this.tab = t.dataset.tab; this.sel = -1; for (const b of this.bar.children) b.classList.toggle('on', b.dataset.tab === this.tab); return this.render(); }
     if (t.dataset.soc) { this.social = t.dataset.soc; return this.render(); }
+    if (t.dataset.pt) { this.ptab = t.dataset.pt; this.pmsg = ''; return this.render(); }
     const a = t.dataset.do;
     if (a === 'close' || a === 'resume') this.show(false);
     else if (a === 'pick') { this.sel = this.sel === i ? -1 : i; this.render(); }
     else if (a === 'equip') { this.sel = -1; R.equip(i); this.render(); }
     else if (a === 'sell') { const it = R.data.inv[i]; this.sel = -1; R.sell(i); if (it) this.log(`Vendu : ${it.name} (+${it.power * 2} crédits)`); this.render(); }
     else if (a === 'say') this.say();
+    else if (a === 'pteam') { this.pmsg = R.party.toggle(t.dataset.id); this.render(); }
+    else if (a === 'summon') { const r = R.party.summon(); this.pmsg = r.text; if (r.id) this.log('Invocation : ' + r.text); this.render(); }
+    else if (a === 'ticket') { this.pmsg = R.party.buyTicket(); this.render(); }
     else if (a === 'settings' || a === 'wardrobe' || a === 'fullscreen') { this.show(false); document.getElementById('btn-' + a).click(); }
     else if (a === 'respawn') { this.show(false); this.bus.emit('player:respawn'); this.log('Retour au point de départ.'); }
   }
@@ -84,14 +89,25 @@ ${D.lyra ? '' : '<h4>À découvrir</h4><p><small>Une mage attend près du puits 
     } else if (tab === 'map') {
       h = `<h3>Carte · Val d'Aurore</h3>${R.inside ? '<canvas id="mm-big" width="640" height="640"></canvas><p class="legend"><i style="background:#ffe9b0"></i>vous <i style="background:#c8a0ff"></i>Lyra <i style="background:#ffd040"></i>doyenne, quête <i style="background:#3af0ff"></i>portail <i style="background:#ff5a5a"></i>monstres</p>' : '<p>Vous êtes dans la Cité oubliée. La carte couvre le Val d\'Aurore : franchissez le portail pour y revenir.</p>'}`;
     } else if (tab === 'team') {
-      h = `<h3>Équipe</h3><div class="card"><b class="av">${this.realm.cls.name[0]}</b><div><b>${esc(this.getName())}</b><small>${this.realm.cls.name} · niveau ${d.level} · ${this.realm.cls.role}</small></div></div>
-${D.lyra ? `<div class="card"><b class="av ly">L</b><div><b>Lyra</b><small>Mage · niveau ${d.level} · ${Math.ceil(L.hp)}/${L.max} PV${L.ko ? ' · à terre' : ''}</small><small>Trait d'arcane : attaque à distance toutes les 1,7 s. Soin : rend 25 % de vos points de vie quand vous passez sous la moitié (toutes les 12 s). Elle garde ses distances, mais un coup lourd qui balaie large peut la mettre à terre jusqu'à la fin du combat.</small></div></div>`
-        : '<div class="card off"><b class="av ly">?</b><div><b>Place libre</b><small>Une mage attend près du puits du hameau : parlez-lui pour qu\'elle rejoigne l\'équipe.</small></div></div>'}
-<div class="card off"><b class="av">+</b><div><b>Place verrouillée</b><small>D'autres partenaires rejoindront l'équipe dans les prochaines régions.</small></div></div>`;
+      const P = R.party, PD = P.data, card = (id, inTeam) => { const pd = partnerDef(id), o = PD.own[id], L = P.live[id], role = ROLES[pd.role];
+        return `<div class="card"><b class="av ly" style="border-color:${RAR_COLOR[pd.rar]}">${pd.name[0]}</b><div><b>${pd.name} <i style="color:${RAR_COLOR[pd.rar]}">${RAR_NAME[pd.rar]}${'★'.repeat(o.stars)}</i></b><small>${pd.title} · ${role.name} · niveau ${o.lvl} · ${inTeam && L ? Math.ceil(L.hp) + '/' + L.max : P.maxHp(id)} PV${inTeam && L?.ko ? ' · à terre' : ''}</small><small>${role.text}</small><small><em>${pd.story}</em></small></div><button data-do="pteam" data-id="${id}">${inTeam ? 'Retirer' : 'Ajouter'}</button></div>`; };
+      const reserve = Object.keys(PD.own).filter((id) => !PD.team.includes(id)), unknown = ROSTER.filter((x) => !PD.own[x.id]);
+      h = `<h3>Équipe</h3><div class="sub">${[['team', 'Équipe'], ['invoc', 'Invocation']].map(([k, l]) => `<button data-pt="${k}" class="${this.ptab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      if (this.ptab === 'invoc') h += `<p>Tickets d'invocation : <b id="pt-tickets">${PD.tickets}</b> · crédits : ${d.credits}</p>
+<div class="say"><button data-do="summon" ${PD.tickets ? '' : 'disabled'}>Invoquer (1 ticket)</button><button data-do="ticket" ${d.credits >= TICKET_PRICE ? '' : 'disabled'}>Acheter un ticket · ${TICKET_PRICE} crédits</button></div>
+${this.pmsg ? `<p class="pmsg">${esc(this.pmsg)}</p>` : ''}
+<p><small>Garantie : une partenaire légendaire au plus tard à la ${PITY}ᵉ invocation (${PD.pity}/${PITY} depuis la dernière). Chances : légendaire 5 %, épique 25 %, rare 70 %. Une partenaire déjà recrutée gagne une étoile (+10 % de statistiques, 5 au plus).</small></p>
+<p><small>Les tickets se gagnent en jouant : 1 par niveau du héros, 2 par quête accomplie, 1 par boss vaincu, ou ${TICKET_PRICE} crédits. Aucun achat réel n'existe dans le jeu.</small></p>
+<h4>Partenaires à l'invocation</h4>${ROSTER.filter((x) => x.how === 'invoc').map((x) => `<div class="it ${PD.own[x.id] ? 'done' : ''}"><span style="color:${RAR_COLOR[x.rar]}">${RAR_NAME[x.rar]}</span><div><b>${x.name}</b><small>${x.title} · ${ROLES[x.role].name}${PD.own[x.id] ? ' · recrutée' : ''}</small></div></div>`).join('')}`;
+      else h += `<div class="card"><b class="av">${this.realm.cls.name[0]}</b><div><b>${esc(this.getName())}</b><small>${this.realm.cls.name} · niveau ${d.level} · ${this.realm.cls.role}</small></div></div>
+${PD.team.map((id) => card(id, true)).join('')}${Array.from({ length: TEAM_MAX - PD.team.length }, () => '<div class="card off"><b class="av">+</b><div><b>Place libre</b><small>Recrutez une partenaire ou ajoutez-en une depuis la réserve.</small></div></div>').join('')}
+${this.pmsg ? `<p class="pmsg">${esc(this.pmsg)}</p>` : ''}
+${reserve.length ? `<h4>Réserve</h4>${reserve.map((id) => card(id, false)).join('')}` : ''}
+${unknown.length ? `<h4>À découvrir (${unknown.length})</h4>${unknown.map((x) => `<div class="it"><span>?</span><div><small>${x.how === 'talk' ? 'Une mage attend près du puits du hameau : parlez-lui.' : x.how === 'quest' ? 'La gardienne du hameau, au nord de la place, ne suit que ceux qui ont aidé la doyenne.' : 'Une partenaire ' + RAR_NAME[x.rar].toLowerCase() + ' répond aux invocations.'}</small></div></div>`).join('')}` : ''}`;
     } else if (tab === 'social') {
       const s = this.social; h = `<h3>Social</h3><div class="sub">${[['chat', 'Discussion'], ['group', 'Groupe'], ['guild', 'Guilde']].map(([k, l]) => `<button data-soc="${k}" class="${s === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       if (s === 'chat') h += `<div id="mm-chat">${this.lines.map((l) => `<p class="${l.kind}"><time>${l.time}</time> ${esc(l.text)}</p>`).join('')}</div><div class="say"><input id="mm-say" maxlength="160" placeholder="Écrire un message…" autocomplete="off"><button data-do="say">Envoyer</button></div><p><small>Canal local uniquement : la discussion entre joueurs arrivera avec le multijoueur.</small></p>`;
-      else if (s === 'group') h += `<div class="card"><b class="av">${this.realm.cls.name[0]}</b><div><b>${esc(this.getName())}</b><small>Chef de groupe</small></div></div>${D.lyra ? '<div class="card"><b class="av ly">L</b><div><b>Lyra</b><small>Partenaire</small></div></div>' : ''}<p><small>Inviter d'autres joueurs dans le groupe sera possible avec le multijoueur, qui n'est pas encore en service.</small></p>`;
+      else if (s === 'group') h += `<div class="card"><b class="av">${this.realm.cls.name[0]}</b><div><b>${esc(this.getName())}</b><small>Chef de groupe</small></div></div>${R.party.data.team.map((id) => `<div class="card"><b class="av ly">${partnerDef(id).name[0]}</b><div><b>${partnerDef(id).name}</b><small>Partenaire</small></div></div>`).join('')}<p><small>Inviter d'autres joueurs dans le groupe sera possible avec le multijoueur, qui n'est pas encore en service.</small></p>`;
       else h += '<p>Vous n\'appartenez à aucune guilde.</p><p><small>Les guildes (création, rangs, coffre, quêtes de guilde) dépendent du multijoueur, qui n\'est pas encore en service. Rien n\'est simulé ici.</small></p>';
     } else {
       h = `<h3>NOVA EHK</h3><div class="menu"><button data-do="resume">Reprendre</button><button data-do="settings">Paramètres</button><button data-do="wardrobe">Apparence et garde-robe</button><button data-do="fullscreen">Plein écran</button><button data-do="respawn">Retour au hameau</button></div>
@@ -116,7 +132,7 @@ ${D.lyra ? `<div class="card"><b class="av ly">L</b><div><b>Lyra</b><small>Mage 
     dot(0, 0, 11 * k, '#a88a5c'); x.fillStyle = '#d8c8a8'; for (const h of R.houses) x.fillRect(X(h.x - h.hw), Y(h.z - h.hd), h.hw * 2 * k, h.hd * 2 * k);
     const q = QUESTS[R.data.quest.i]; if (q && R.data.quest.on && R.data.quest.n < q.n) { const z = ZONES[q.zone]; x.strokeStyle = '#ffd040'; x.lineWidth = 3; x.beginPath(); x.arc(X(z.x), Y(z.z), Math.max(8, 9 * k), 0, 6.283); x.stroke(); }
     for (const m of R.monsters) if (m.respawn <= 0 && m.hp > 0) dot(m.pos.x - C.x, m.pos.z - C.z, m.F.boss ? 6 : 3.5, '#ff5a5a');
-    dot(-6, 9, 4.5, '#3af0ff'); dot(3.2, 2.2, 4, '#ffd040'); const L = R.lyra; dot(L.pos.x - C.x, L.pos.z - C.z, 4, '#c8a0ff');
+    dot(-6, 9, 4.5, '#3af0ff'); dot(3.2, 2.2, 4, '#ffd040'); for (const L of R.party.active) dot(L.pos.x - C.x, L.pos.z - C.z, 4, '#c8a0ff');
     if (!follow) { x.fillStyle = '#fff'; x.font = '600 15px system-ui, sans-serif'; x.textAlign = 'center'; x.shadowColor = '#000'; x.shadowBlur = 4; for (const z of ZONES) x.fillText(z.name, X(z.x), Y(z.z) - (z.id === 'hameau' ? 14 * k + 6 : 0)); x.shadowBlur = 0; }
     x.translate(X(px), Y(pz)); x.rotate(-p.yaw); x.fillStyle = '#ffe9b0'; x.strokeStyle = '#201808'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -9); x.lineTo(6.5, 7); x.lineTo(0, 3.5); x.lineTo(-6.5, 7); x.closePath(); x.fill(); x.stroke();
     x.restore(); x.strokeStyle = 'rgba(255,233,176,.7)'; x.lineWidth = 3; x.beginPath(); x.arc(W / 2, W / 2, W / 2 - 2, 0, 6.283); x.stroke();
@@ -130,7 +146,8 @@ ${D.lyra ? `<div class="card"><b class="av ly">L</b><div><b>Lyra</b><small>Mage 
     set('hp', Math.ceil(hp) + ' / ' + c.maxHp, (v) => { P.querySelector('.hp u').textContent = v; P.querySelector('.hp em').style.width = Math.max(0, hp / c.maxHp * 100) + '%'; });
     set('mp', Math.floor(en) + ' / ' + c.maxEn, (v) => { P.querySelector('.mp u').textContent = v; P.querySelector('.mp em').style.width = Math.max(0, en / c.maxEn * 100) + '%'; });
     set('xp', Math.round(d.xp / (d.level * 100) * 100), (v) => { P.querySelector('.xp em').style.width = Math.min(100, v) + '%'; });
-    const L = R.lyra; set('party', R.data.lyra ? `${Math.ceil(L.hp)}/${L.max}/${L.ko}` : '', (v) => { this.party.hidden = !v; if (v) this.party.innerHTML = `<b class="av ly">L</b><div><span>Lyra · mage${L.ko ? ' · à terre' : ''}</span><i class="hp"><em style="width:${L.hp / L.max * 100}%"></em></i></div>`; });
+    const T = R.party.active; set('party', T.map((L) => `${L.d.id}/${Math.ceil(L.hp)}/${L.max}/${L.ko}`).join('|'), (v) => { this.party.hidden = !v; this.party.parentElement.style.setProperty('--pn', Math.max(1, T.length));
+      if (v) this.party.innerHTML = T.map((L) => `<div class="row"><b class="av ly">${L.d.name[0]}</b><div><span>${L.d.name} · ${L.role.name.toLowerCase()}${L.ko ? ' · à terre' : ''}</span><i class="hp"><em style="width:${L.hp / L.max * 100}%"></em></i></div></div>`).join(''); });
     this.mapT -= dt; if (this.mapT <= 0 && R.inside) { this.mapT = 0.2; this.draw(this.miniCv, 46, true); set('zone', R.zone ? R.zone.name : 'Val d\'Aurore', (v) => { this.mini.lastChild.textContent = v; }); if (this.open && this.tab === 'map') { const b = this.win.querySelector('#mm-big'); if (b) this.draw(b, R_PLAY + 8, false); } }
   }
 }
